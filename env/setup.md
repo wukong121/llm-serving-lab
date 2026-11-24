@@ -84,3 +84,8 @@ SM active/occupancy, tensor, DRAM, NVLink), Prometheus v3.16.0 (:9090, 1 s scrap
 | Engine | Image | Digest |
 |---|---|---|
 | vLLM | vllm/vllm-openai:v0.34.0 | sha256:20fdb089454afbb324efa4110a2c025ff7b27cc1a086e07aa580b18df8ad1ce1 |
+| SGLang | lmsysorg/sglang:v0.5.23 | sha256:f832b5c39559c9caa900b22ad37c76fcce66470676855c42052102c537812f1f |
+| TensorRT-LLM | nvcr.io/nvidia/tensorrt-llm/release:1.3.0 | sha256:bb9a0c29b6b5f52e142c324eb2f4e2f114fc7573dc1c6d4d1495e4ebc6afdfbf |
+
+Compile/JIT caches persist under `/data/cache/{vllm,sglang,trtllm}` (cuts vLLM restart 235 s → 65 s).
+Preflight results: `env/preflight.md`.

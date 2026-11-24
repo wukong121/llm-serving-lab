@@ -61,3 +61,18 @@ def test_agent_rounds_differ_but_share_system(tok):
     b = make_sessions(spec, tok, 1, seed=1, session_seed=101)[0].next_request()
     assert a.messages[0] == b.messages[0]  # shared system prompt
     assert a.messages[1] != b.messages[1]  # different user turn → no cross-round cache hits
+
+
+def test_same_seed_different_workloads_do_not_overlap(tok):
+    """Regression: chat-short and rag-long used to share leading words for equal seeds."""
+    import zlib
+
+    from llmlab.workloads import FixedSpec, make_requests
+
+    short = FixedSpec(name="chat-short", input_tokens=256, output_tokens=8)
+    long = FixedSpec(name="rag-long", input_tokens=2048, output_tokens=8)
+    salt = lambda s: zlib.crc32(s.name.encode()) * 1_000_003  # noqa: E731 — mirrors runner
+    a = tok.chat_ids(make_requests(short, tok, 1, salt(short) + 1)[0].messages)
+    b = tok.chat_ids(make_requests(long, tok, 1, salt(long) + 1)[0].messages)
+    common = next(i for i, (x, y) in enumerate(zip(a, b, strict=False)) if x != y)
+    assert common <= 4  # only the chat-template head

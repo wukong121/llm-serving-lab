@@ -15,6 +15,7 @@ docker run -d --name "$name" \
   --ipc=host --shm-size 16g \
   -p "${port}:8000" \
   -v "${HF_HOME_HOST}:/root/.cache/huggingface" \
+  -v /data/cache/vllm:/root/.cache/vllm \
   -e HF_HUB_OFFLINE=1 ${DOCKER_ENV:-} \
   --label llmlab=1 \
   "$image" \

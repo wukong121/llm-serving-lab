@@ -162,15 +162,17 @@ def campaign_run(
     deadline: Annotated[
         str | None, typer.Option(help="no new work after: '18:30', '+90m', ISO")
     ] = None,
+    jobs: Annotated[str | None, typer.Option(help="comma-separated job ids (default: all)")] = None,
 ) -> None:
     """Run or resume a campaign. Ctrl-C once = stop after the current unit; twice = abort."""
     c = Campaign.load(file)
+    only = {j.strip() for j in jobs.split(",")} if jobs else None
     console.print(status_table(c))
-    complete = uvloop.run(run_campaign(c, parse_deadline(deadline)))
+    complete = uvloop.run(run_campaign(c, parse_deadline(deadline), only))
     console.print(status_table(c))
     if not complete:
         console.print(
-            f"[yellow]campaign not finished; re-run `llmlab campaign run {file}` to resume[/yellow]"
+            f"[yellow]not finished; re-run `llmlab campaign run {file}` to resume[/yellow]"
         )
         raise typer.Exit(3)
 

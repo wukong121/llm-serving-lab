@@ -198,8 +198,12 @@ async def _stop_container(name: str) -> None:
     await p.wait()
 
 
-async def run_campaign(c: Campaign, deadline: float | None = None) -> bool:
-    """Returns True if every benchmark of the campaign is complete."""
+async def run_campaign(
+    c: Campaign, deadline: float | None = None, only: set[str] | None = None
+) -> bool:
+    """Returns True if every selected benchmark is complete (`only`: subset of job ids)."""
+    if only and (unknown := only - {j.id for j in c.jobs}):
+        raise ValueError(f"unknown job ids: {sorted(unknown)}")
     stop = _Stop(deadline)
     stop.task = asyncio.current_task()
     loop = asyncio.get_running_loop()
@@ -215,6 +219,8 @@ async def run_campaign(c: Campaign, deadline: float | None = None) -> bool:
     event(kind="start", deadline=deadline)
     try:
         for job in c.jobs:
+            if only and job.id not in only:
+                continue
             pending = [b for b in job.benchmarks if not bench_state(c, job, b)["complete"]]
             if not pending:
                 continue

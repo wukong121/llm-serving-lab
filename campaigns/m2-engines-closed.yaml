@@ -1,0 +1,77 @@
+# M2 (stage 1, 1A + 1B), closed-loop sweeps on ONE H100 NVL (GPU0), Qwen3-32B-FP8, default engine
+# configs. Open-loop QPS points are chosen from these results in a follow-up campaign.
+#
+# Prefix-cache controls for agent-multiturn (same for all engines):
+#   warm    – shared system prompt cached by warm-up
+#   cold    – fresh server before every measured round, no warm-up
+#   nocache – prefix caching disabled in the engine (TRT-LLM has no flush endpoint, so
+#             "disabled" is used for every engine instead of "flushed")
+name: m2-engines-closed
+defaults:
+  rounds: 3
+  tokenizer_revision: aa55da1ecc13d006e8b8e4f54579b1ea8c3db2df
+
+x-benchmarks:
+  chat: &chat {workload: workloads/chat-short.yaml, concurrency: [1, 4, 16, 32, 64, 128]}
+  rag: &rag {workload: workloads/rag-long.yaml, concurrency: [1, 4, 8, 16, 32], min_requests: 32}
+  gen: &gen {workload: workloads/gen-long.yaml, concurrency: [1, 4, 16, 32, 64], min_requests: 16, waves: 4}
+  agent-warm: &agent-warm {id: agent-warm, workload: workloads/agent-multiturn.yaml, concurrency: [4, 8, 16, 32]}
+  agent-cold: &agent-cold {id: agent-cold, workload: workloads/agent-multiturn.yaml, concurrency: [8],
+                           warmup: 0, restart_server: per_round}
+  agent-nocache: &agent-nocache {id: agent-nocache, workload: workloads/agent-multiturn.yaml,
+                                 concurrency: [4, 8, 16, 32]}
+
+jobs:
+  # ---- 1A: vLLM attention backends (+ vLLM side of 1B; "auto" resolves to FLASH_ATTN on H100)
+  - id: vllm-fa
+    server:
+      launch: [serve/vllm.sh, llmlab-vllm, "0", "8000", Qwen/Qwen3-32B-FP8, --max-model-len, "16384",
+               --enable-prompt-tokens-details, --attention-backend, FLASH_ATTN]
+      container: llmlab-vllm
+      model: Qwen/Qwen3-32B-FP8
+    benchmarks: [*chat, *rag, *gen, *agent-warm, *agent-cold]
+  - id: vllm-flashinfer
+    server:
+      launch: [serve/vllm.sh, llmlab-vllm, "0", "8000", Qwen/Qwen3-32B-FP8, --max-model-len, "16384",
+               --enable-prompt-tokens-details, --attention-backend, FLASHINFER]
+      container: llmlab-vllm
+      model: Qwen/Qwen3-32B-FP8
+    benchmarks: [*chat, *rag]
+
+  # ---- 1B: SGLang and TensorRT-LLM, default configs
+  - id: sglang
+    server:
+      launch: [serve/sglang.sh, llmlab-sglang, "0", "8000", Qwen/Qwen3-32B-FP8, --context-length, "16384"]
+      container: llmlab-sglang
+      model: Qwen/Qwen3-32B-FP8
+    benchmarks: [*chat, *rag, *gen, *agent-warm, *agent-cold]
+  - id: trtllm
+    server:
+      launch: [serve/trtllm.sh, llmlab-trtllm, "0", "8000", Qwen/Qwen3-32B-FP8, --max_seq_len, "16384",
+               --enable_chunked_prefill]
+      container: llmlab-trtllm
+      model: Qwen/Qwen3-32B-FP8
+    benchmarks: [*chat, *rag, *gen, *agent-warm, *agent-cold]
+
+  # ---- prefix caching disabled (agent workload only)
+  - id: vllm-fa-nocache
+    server:
+      launch: [serve/vllm.sh, llmlab-vllm, "0", "8000", Qwen/Qwen3-32B-FP8, --max-model-len, "16384",
+               --enable-prompt-tokens-details, --attention-backend, FLASH_ATTN, --no-enable-prefix-caching]
+      container: llmlab-vllm
+      model: Qwen/Qwen3-32B-FP8
+    benchmarks: [*agent-nocache]
+  - id: sglang-nocache
+    server:
+      launch: [serve/sglang.sh, llmlab-sglang, "0", "8000", Qwen/Qwen3-32B-FP8, --context-length, "16384",
+               --disable-radix-cache]
+      container: llmlab-sglang
+      model: Qwen/Qwen3-32B-FP8
+    benchmarks: [*agent-nocache]
+  - id: trtllm-nocache
+    server:
+      launch: [serve/trtllm.sh, llmlab-trtllm, "0", "8000", Qwen/Qwen3-32B-FP8, --max_seq_len, "16384", --enable_chunked_prefill,
+               --config, /lab/serve/trtllm/no-block-reuse.yaml]
+      container: llmlab-trtllm
+      model: Qwen/Qwen3-32B-FP8
+    benchmarks: [*agent-nocache]

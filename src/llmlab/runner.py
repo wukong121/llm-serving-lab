@@ -23,6 +23,7 @@ import hashlib
 import json
 import os
 import time
+import zlib
 from collections.abc import Awaitable, Callable
 from pathlib import Path
 from typing import Literal
@@ -54,7 +55,9 @@ class RunConfig(BaseModel):
     concurrency: list[int] = [1]
     qps: list[float] = []
     rounds: int = 3
-    requests_per_round: int | None = None  # default: max(64, 8 × concurrency) / 60 s × qps
+    requests_per_round: int | None = None  # fixed override; otherwise see min_requests / waves
+    min_requests: int = 64  # closed loop: n = max(min_requests, waves × concurrency)
+    waves: int = 8
     sessions_per_round: int | None = None  # agent workload; default 2 × concurrency
     warmup: int | None = None  # requests (or sessions) per load point; default = concurrency
     seed: int = 0
@@ -178,6 +181,7 @@ async def run(
     if isinstance(spec, AgentSpec) and cfg.mode != "closed":
         raise ValueError("agent workload currently supports closed (concurrent sessions) only")
     tok = Tokenizer(cfg.tokenizer, cfg.tokenizer_revision, cfg.endpoint.disable_thinking)
+    wl_salt = zlib.crc32(spec.name.encode()) * 1_000_003
     ep = cfg.endpoint
     done = {p.stem for p in units_dir.glob("*.parquet")}
     session_no = len(state["sessions"])
@@ -235,7 +239,9 @@ async def run(
                         await _wait_ready(http, ep.base_url)
                     key = unit_key(pi, conc, qps, rnd)
                     phase = "warmup" if rnd < 0 else "measure"
-                    seed = cfg.seed * 7919 + pi * 104_729 + rnd + 1
+                    # workload name is mixed in so different workloads on the same server never
+                    # generate overlapping prompts (same seed → same leading words)
+                    seed = wl_salt + cfg.seed * 7919 + pi * 104_729 + rnd + 1
                     if rnd < 0:  # fresh warm-up content per session
                         seed += 1_000_000 * session_no
                     base = {"run_id": cfg.run_id, "phase": phase, "round": rnd}
@@ -255,7 +261,11 @@ async def run(
                             http, ep, sess, c, t0_ns=t0, base=base, count_tokens=tok.count_text
                         )
                     else:
-                        n = max(64, 8 * conc) if conc else max(64, int(60 * (qps or 1)))
+                        n = (
+                            max(cfg.min_requests, cfg.waves * conc)
+                            if conc
+                            else max(cfg.min_requests, int(60 * (qps or 1)))
+                        )
                         n = cfg.requests_per_round or n
                         if rnd < 0:
                             n = (
