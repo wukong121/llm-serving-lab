@@ -15,6 +15,8 @@ for agentic workloads, under explicit latency SLOs.
 | `serve/` | Engine launch scripts (pinned images, model revisions, NUMA-local CPU pinning) |
 | `observe/` | dcgm-exporter + Prometheus + Grafana (docker compose) |
 | `env/` | Hardware baseline, setup log, model revision lock |
+| `campaigns/` | Experiment matrices (server configs × benchmarks), resumable |
+| `scripts/campaign.sh` | Run a campaign detached in tmux (start / stop / attach / status) |
 | `results/<run_id>/` | Raw per-request Parquet, `manifest.json`, `summary.csv` (never overwritten) |
 
 ## Measurement rules
@@ -31,6 +33,25 @@ for agentic workloads, under explicit latency SLOs.
 - Warm-up excluded; ≥ 3 rounds per point; P99 only with ≥ 100 samples per round.
 - Client health: event-loop lag is recorded for every run.
 - Cross-checked against NVIDIA AIPerf (all metrics within 5%, see `results/*xcheck*/aiperf/`).
+
+## Long runs: interruptible and resumable
+
+- A run is split into units (load point × round). Each finished unit is written atomically to
+  `results/<run_id>/units/`; an interruption loses at most the unit in flight.
+- Resuming re-checks the config fingerprint and the server image digest, repeats warm-up
+  (recorded separately, excluded from statistics) and skips finished units. Seeds are
+  per unit, so a resumed run measures exactly the same requests as an uninterrupted one
+  (covered by `tests/test_resume.py`).
+- Campaign run ids are deterministic, so re-running a campaign file resumes it; servers are only
+  started for jobs that still have work. `restart_server: per_round` + `warmup: 0` gives true
+  cold-cache rounds.
+
+```bash
+scripts/campaign.sh start campaigns/smoke-vllm8b.yaml --deadline 18:30   # no new unit after 18:30
+scripts/campaign.sh status campaigns/smoke-vllm8b.yaml
+scripts/campaign.sh stop   campaigns/smoke-vllm8b.yaml   # finish current unit, stop server, exit
+# after a VM stop/start: run `start` again — it continues where it left off
+```
 
 ## Quick start
 

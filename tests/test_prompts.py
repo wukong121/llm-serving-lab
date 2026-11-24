@@ -43,7 +43,7 @@ def test_agent_sessions_share_system_prefix(tok):
     from llmlab.workloads import AgentSpec, make_sessions
 
     spec = AgentSpec(name="a", shared_prefix_tokens=1000, turns=2, user_turn_tokens=50)
-    s1, s2 = make_sessions(spec, tok, 2, seed=1)
+    s1, s2 = make_sessions(spec, tok, 2, seed=1, session_seed=10)
     r1, r2 = s1.next_request(), s2.next_request()
     assert r1.messages[0] == r2.messages[0]
     assert r1.messages[1] != r2.messages[1]
@@ -51,3 +51,13 @@ def test_agent_sessions_share_system_prefix(tok):
     s1.observe_reply("ok " * 10)
     r1b = s1.next_request()
     assert r1b.turn == 1 and r1b.input_tokens_client > r1.input_tokens_client
+
+
+def test_agent_rounds_differ_but_share_system(tok):
+    from llmlab.workloads import AgentSpec, make_sessions
+
+    spec = AgentSpec(name="a", shared_prefix_tokens=500, turns=1, user_turn_tokens=50)
+    a = make_sessions(spec, tok, 1, seed=1, session_seed=100)[0].next_request()
+    b = make_sessions(spec, tok, 1, seed=1, session_seed=101)[0].next_request()
+    assert a.messages[0] == b.messages[0]  # shared system prompt
+    assert a.messages[1] != b.messages[1]  # different user turn → no cross-round cache hits

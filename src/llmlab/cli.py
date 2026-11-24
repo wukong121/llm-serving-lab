@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import time
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Annotated
@@ -13,11 +14,14 @@ import uvloop
 from rich.console import Console
 from rich.table import Table
 
+from llmlab.campaign import Campaign, parse_deadline, run_campaign, status_table
 from llmlab.client import EndpointConfig
 from llmlab.metrics import SLO
-from llmlab.runner import RunConfig, run
+from llmlab.runner import RunConfig, RunInterrupted, run, run_status
 
 app = typer.Typer(no_args_is_help=True, add_completion=False)
+campaign_app = typer.Typer(no_args_is_help=True, help="Resumable experiment matrices.")
+app.add_typer(campaign_app, name="campaign")
 console = Console()
 
 
@@ -41,6 +45,8 @@ def run_cmd(
     warmup: Annotated[int | None, typer.Option()] = None,
     seed: Annotated[int, typer.Option()] = 0,
     run_id: Annotated[str | None, typer.Option()] = None,
+    resume: Annotated[bool, typer.Option(help="continue an existing run_id")] = False,
+    deadline: Annotated[str | None, typer.Option(help="'18:30', '+90m' or ISO")] = None,
     tag: Annotated[str, typer.Option(help="short config name used in the run id")] = "adhoc",
     out_dir: Annotated[Path, typer.Option()] = Path("results"),
     container: Annotated[str | None, typer.Option(help="server container name")] = None,
@@ -82,7 +88,16 @@ def run_cmd(
         container=container,
         slo=SLO(ttft_ms=slo_ttft_ms, tpot_ms=slo_tpot_ms),
     )
-    out = uvloop.run(run(cfg))
+    dl = parse_deadline(deadline)
+    try:
+        out = uvloop.run(
+            run(cfg, resume=resume, should_stop=lambda: bool(dl and time.time() >= dl))
+        )
+    except RunInterrupted as e:
+        console.print(
+            f"[yellow]stopped early ({e}); continue with --run-id {rid} --resume[/yellow]"
+        )
+        raise typer.Exit(3) from None
     console.print(f"results → {out}")
     show(out)
 
@@ -133,6 +148,37 @@ def resummarize(run_dir: Path, slo_ttft_ms: float = 2000.0, slo_tpot_ms: float =
     out = run_dir / f"summary_ttft{int(slo_ttft_ms)}_tpot{int(slo_tpot_ms)}.csv"
     summarize(df, SLO(slo_ttft_ms, slo_tpot_ms)).write_csv(out)
     console.print(f"→ {out}")
+
+
+@app.command()
+def status(run_dir: Path) -> None:
+    """Completed / total units of a (possibly interrupted) run."""
+    console.print(run_status(run_dir))
+
+
+@campaign_app.command("run")
+def campaign_run(
+    file: Path,
+    deadline: Annotated[
+        str | None, typer.Option(help="no new work after: '18:30', '+90m', ISO")
+    ] = None,
+) -> None:
+    """Run or resume a campaign. Ctrl-C once = stop after the current unit; twice = abort."""
+    c = Campaign.load(file)
+    console.print(status_table(c))
+    complete = uvloop.run(run_campaign(c, parse_deadline(deadline)))
+    console.print(status_table(c))
+    if not complete:
+        console.print(
+            f"[yellow]campaign not finished; re-run `llmlab campaign run {file}` to resume[/yellow]"
+        )
+        raise typer.Exit(3)
+
+
+@campaign_app.command("status")
+def campaign_status(file: Path) -> None:
+    """Progress of every benchmark in a campaign (reads results/, no server needed)."""
+    console.print(status_table(Campaign.load(file)))
 
 
 if __name__ == "__main__":

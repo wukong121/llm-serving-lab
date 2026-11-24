@@ -1,10 +1,29 @@
-"""Benchmark run orchestration: load points × rounds, warm-up, persistence."""
+"""Benchmark run orchestration — resumable.
+
+A run is a list of *units*: (load point, round). Round -1 is the warm-up of a load point.
+Every completed measurement unit is written atomically to `units/<key>.parquet`; an
+interrupted run (Ctrl-C, SIGTERM, VM deallocation, deadline) loses at most the unit in
+flight. Re-running with the same run_id and `resume=True` skips completed units.
+
+Safety checks on resume:
+* the run config hash must match (same workload, load points, rounds, seeds …);
+* the server image digest must match the one recorded by the first session.
+Warm-up is repeated in every session before the first measured round of a load point,
+because the server may have been restarted; warm-up records are kept per session and are
+excluded from statistics.
+
+Each session has its own monotonic t0; `t0_unix` in every record maps timestamps to wall
+time for alignment with DCGM/Prometheus.
+"""
 
 from __future__ import annotations
 
 import asyncio
+import hashlib
 import json
+import os
 import time
+from collections.abc import Awaitable, Callable
 from pathlib import Path
 from typing import Literal
 
@@ -18,7 +37,6 @@ from llmlab.loadgen import LoopLag, make_session, run_closed, run_open, run_sess
 from llmlab.manifest import build_manifest, container_info
 from llmlab.metrics import SLO, summarize
 from llmlab.prompts import Tokenizer
-from llmlab.records import RequestRecord
 from llmlab.workloads import AgentSpec, load_workload, make_requests, make_sessions
 
 console = Console()
@@ -46,6 +64,53 @@ class RunConfig(BaseModel):
 
     model_config = {"arbitrary_types_allowed": True}
 
+    def fingerprint(self) -> str:
+        """Hash of everything that determines *what* is measured (not where it is written)."""
+        d = json.loads(self.model_dump_json(exclude={"out_dir", "container", "slo"}))
+        d["workload"] = load_workload(self.workload_path).model_dump()
+        return hashlib.sha256(json.dumps(d, sort_keys=True).encode()).hexdigest()[:16]
+
+    def points(self) -> list[tuple[int | None, float | None]]:
+        if self.mode == "closed":
+            return [(c, None) for c in self.concurrency]
+        return [(None, q) for q in self.qps]
+
+
+class RunInterrupted(Exception):
+    """Raised when the run stopped early (deadline / stop request); state is saved."""
+
+
+def unit_key(pi: int, conc: int | None, qps: float | None, rnd: int) -> str:
+    label = f"c{conc}" if conc else f"qps{qps:g}"
+    return f"p{pi:02d}_{label}_" + ("warmup" if rnd < 0 else f"r{rnd}")
+
+
+def _atomic_write_parquet(df: pl.DataFrame, path: Path) -> None:
+    tmp = path.with_suffix(".parquet.tmp")
+    df.write_parquet(tmp)
+    with open(tmp, "rb") as f:
+        os.fsync(f.fileno())
+    tmp.replace(path)
+
+
+def _atomic_write_json(obj: dict, path: Path) -> None:
+    tmp = path.with_suffix(".json.tmp")
+    tmp.write_text(json.dumps(obj, indent=2, default=str))
+    tmp.replace(path)
+
+
+def run_status(out: Path) -> dict:
+    """Completed / pending units of a run directory (no server needed)."""
+    state = json.loads((out / "state.json").read_text())
+    done = {p.stem for p in (out / "units").glob("*.parquet") if "warmup" not in p.stem}
+    return {
+        "run_id": out.name,
+        "complete": state.get("complete", False),
+        "done_units": len(done),
+        "total_units": state["total_units"],
+        "sessions": len(state["sessions"]),
+    }
+
 
 async def _wait_ready(http: aiohttp.ClientSession, base_url: str, timeout_s: float = 900) -> dict:
     deadline = time.monotonic() + timeout_s
@@ -68,96 +133,208 @@ async def _reset_cache(http: aiohttp.ClientSession, url: str | None) -> None:
                 raise RuntimeError(f"cache reset failed: {r.status} {await r.text()}")
 
 
-async def run(cfg: RunConfig) -> Path:
+def _image_id(container: dict | None) -> str | None:
+    return (container or {}).get("image_id")
+
+
+async def run(
+    cfg: RunConfig,
+    *,
+    resume: bool = False,
+    should_stop: Callable[[], bool] | None = None,
+    before_round: Callable[[], Awaitable[None]] | None = None,
+) -> Path:
+    """Run (or resume) a benchmark. Raises RunInterrupted if stopped before completion."""
     out = cfg.out_dir / cfg.run_id
+    units_dir = out / "units"
+    fp = cfg.fingerprint()
+    points = cfg.points()
+    all_units = [
+        unit_key(pi, c, q, r) for pi, (c, q) in enumerate(points) for r in range(cfg.rounds)
+    ]
+
     if out.exists():
-        raise FileExistsError(f"{out} exists; raw results are never overwritten")
-    out.mkdir(parents=True)
+        if not resume:
+            raise FileExistsError(f"{out} exists; pass resume=True (--resume) to continue it")
+        state = json.loads((out / "state.json").read_text())
+        if state["fingerprint"] != fp:
+            raise ValueError(
+                f"config fingerprint changed ({state['fingerprint']} → {fp}); "
+                "a resumed run must measure exactly the same thing — use a new run_id"
+            )
+        if state.get("complete"):
+            console.print(f"[{cfg.run_id}] already complete")
+            return out
+    else:
+        units_dir.mkdir(parents=True)
+        state = {
+            "fingerprint": fp,
+            "total_units": len(all_units),
+            "sessions": [],
+            "complete": False,
+        }
 
     spec = load_workload(cfg.workload_path)
-    tok = Tokenizer(cfg.tokenizer, cfg.tokenizer_revision, cfg.endpoint.disable_thinking)
-    ep = cfg.endpoint
-    points: list[tuple[int | None, float | None]] = (
-        [(c, None) for c in cfg.concurrency]
-        if cfg.mode == "closed"
-        else [(None, q) for q in cfg.qps]
-    )
     if isinstance(spec, AgentSpec) and cfg.mode != "closed":
         raise ValueError("agent workload currently supports closed (concurrent sessions) only")
-
-    records: list[RequestRecord] = []
+    tok = Tokenizer(cfg.tokenizer, cfg.tokenizer_revision, cfg.endpoint.disable_thinking)
+    ep = cfg.endpoint
+    done = {p.stem for p in units_dir.glob("*.parquet")}
+    session_no = len(state["sessions"])
     lag = LoopLag()
-    run_start_unix = time.time()
-    t0 = time.perf_counter_ns()
+    t0_unix, t0 = time.time(), time.perf_counter_ns()
+    container = container_info(cfg.container) if cfg.container else None
 
-    async with make_session(max(cfg.concurrency or [1])) as http:
-        models = await _wait_ready(http, ep.base_url)
-        manifest = build_manifest(
-            REPO,
-            run_id=cfg.run_id,
-            config=json.loads(cfg.model_dump_json()),
-            workload=spec.model_dump(),
-            server_models=models,
-            container=container_info(cfg.container) if cfg.container else None,
-            run_start_unix=run_start_unix,
-        )
-        (out / "manifest.json").write_text(json.dumps(manifest, indent=2, default=str))
-        lag.start()
+    if session_no > 0 and cfg.container:
+        first_image = state["sessions"][0].get("image_id")
+        if first_image and _image_id(container) != first_image:
+            raise ValueError(
+                f"server image changed ({first_image} → {_image_id(container)}); "
+                "cannot mix images inside one run"
+            )
 
-        for pi, (conc, qps) in enumerate(points):
-            label = f"c={conc}" if conc else f"qps={qps}"
-            for rnd in range(-1, cfg.rounds):  # round -1 = warm-up
-                phase = "warmup" if rnd < 0 else "measure"
-                seed = cfg.seed * 7919 + pi * 104_729 + rnd + 1
-                base = {"run_id": cfg.run_id, "phase": phase, "round": rnd}
-                await _reset_cache(http, cfg.reset_cache_url)
+    session = {
+        "session": session_no,
+        "started_unix": t0_unix,
+        "image_id": _image_id(container),
+        "units_done": [],
+        "status": "running",
+    }
+    state["sessions"].append(session)
+    _atomic_write_json(state, out / "state.json")
 
-                if isinstance(spec, AgentSpec):
-                    c = conc or 1
-                    n = (cfg.warmup or c) if rnd < 0 else (cfg.sessions_per_round or 2 * c)
-                    sess = await asyncio.to_thread(
-                        make_sessions, spec, tok, n, cfg.seed, f"p{pi}r{rnd + 1}s"
-                    )
-                    recs = await run_sessions(
-                        http, ep, sess, c, t0_ns=t0, base=base, count_tokens=tok.count_text
-                    )
-                else:
-                    n = max(64, 8 * conc) if conc else max(64, int(60 * (qps or 1)))
-                    n = cfg.requests_per_round or n
-                    if rnd < 0:
-                        n = cfg.warmup or (conc or max(4, int(qps or 1)))
-                    reqs = await asyncio.to_thread(
-                        make_requests, spec, tok, n, seed, f"p{pi}r{rnd + 1}-"
-                    )
-                    if conc:
-                        recs = await run_closed(
-                            http, ep, reqs, conc, t0_ns=t0, base=base, count_tokens=tok.count_text
+    stopped = False
+    try:
+        async with make_session(max(cfg.concurrency or [1])) as http:
+            models = await _wait_ready(http, ep.base_url)
+            manifest = build_manifest(
+                REPO,
+                run_id=cfg.run_id,
+                fingerprint=fp,
+                config=json.loads(cfg.model_dump_json()),
+                workload=spec.model_dump(),
+                server_models=models,
+                container=container,
+                run_start_unix=t0_unix,
+            )
+            name = "manifest.json" if session_no == 0 else f"manifest_session{session_no}.json"
+            _atomic_write_json(manifest, out / name)
+            lag.start()
+
+            for pi, (conc, qps) in enumerate(points):
+                todo = [r for r in range(cfg.rounds) if unit_key(pi, conc, qps, r) not in done]
+                if not todo:
+                    continue
+                # warm-up once per point per session, unless explicitly disabled (warmup: 0)
+                for rnd in [*todo] if cfg.warmup == 0 else [-1, *todo]:
+                    if should_stop and should_stop():
+                        stopped = True
+                        break
+                    if before_round and rnd >= 0:
+                        await before_round()  # e.g. restart the server for a cold round
+                        await _wait_ready(http, ep.base_url)
+                    key = unit_key(pi, conc, qps, rnd)
+                    phase = "warmup" if rnd < 0 else "measure"
+                    seed = cfg.seed * 7919 + pi * 104_729 + rnd + 1
+                    if rnd < 0:  # fresh warm-up content per session
+                        seed += 1_000_000 * session_no
+                    base = {"run_id": cfg.run_id, "phase": phase, "round": rnd}
+                    await _reset_cache(http, cfg.reset_cache_url)
+
+                    if isinstance(spec, AgentSpec):
+                        c = conc or 1
+                        n = (
+                            (cfg.warmup if cfg.warmup is not None else c)
+                            if rnd < 0
+                            else (cfg.sessions_per_round or 2 * c)
+                        )
+                        sess = await asyncio.to_thread(
+                            make_sessions, spec, tok, n, cfg.seed, seed, f"p{pi}r{rnd + 1}s"
+                        )
+                        recs = await run_sessions(
+                            http, ep, sess, c, t0_ns=t0, base=base, count_tokens=tok.count_text
                         )
                     else:
-                        recs = await run_open(
-                            http,
-                            ep,
-                            reqs,
-                            qps,
-                            seed=seed,
-                            t0_ns=t0,
-                            base=base,
-                            count_tokens=tok.count_text,
+                        n = max(64, 8 * conc) if conc else max(64, int(60 * (qps or 1)))
+                        n = cfg.requests_per_round or n
+                        if rnd < 0:
+                            n = (
+                                cfg.warmup
+                                if cfg.warmup is not None
+                                else (conc or max(4, int(qps or 1)))
+                            )
+                        reqs = await asyncio.to_thread(
+                            make_requests, spec, tok, n, seed, f"p{pi}r{rnd + 1}-"
                         )
-                records.extend(recs)
-                n_ok = sum(r.status == "ok" for r in recs)
-                console.print(f"[{cfg.run_id}] {label} {phase} r{rnd}: {n_ok}/{len(recs)} ok")
+                        if conc:
+                            recs = await run_closed(
+                                http,
+                                ep,
+                                reqs,
+                                conc,
+                                t0_ns=t0,
+                                base=base,
+                                count_tokens=tok.count_text,
+                            )
+                        else:
+                            recs = await run_open(
+                                http,
+                                ep,
+                                reqs,
+                                qps,
+                                seed=seed,
+                                t0_ns=t0,
+                                base=base,
+                                count_tokens=tok.count_text,
+                            )
 
-        lag_stats = await lag.stop()
+                    df = pl.DataFrame([r.model_dump(mode="json") for r in recs]).with_columns(
+                        pl.lit(session_no).alias("session"), pl.lit(t0_unix).alias("t0_unix")
+                    )
+                    fname = f"{key}_s{session_no}" if rnd < 0 else key
+                    _atomic_write_parquet(df, units_dir / f"{fname}.parquet")
+                    if rnd >= 0:
+                        session["units_done"].append(key)
+                        _atomic_write_json(state, out / "state.json")
+                    n_ok = sum(r.status == "ok" for r in recs)
+                    console.print(f"[{cfg.run_id}] {key}: {n_ok}/{len(recs)} ok")
+                if stopped:
+                    break
+            session["event_loop_lag"] = await lag.stop()
+    except (asyncio.CancelledError, KeyboardInterrupt):
+        session["status"] = "interrupted"
+        raise
+    finally:
+        session["ended_unix"] = time.time()
+        if session["status"] == "running":
+            session["status"] = "stopped" if stopped else "ok"
+        _atomic_write_json(state, out / "state.json")
 
-    df = pl.DataFrame([r.model_dump(mode="json") for r in records])
-    df.write_parquet(out / "requests.parquet")
-    summary = summarize(df, cfg.slo)
-    summary.write_csv(out / "summary.csv")
-    (out / "client_health.json").write_text(json.dumps({"event_loop_lag": lag_stats}, indent=2))
-    if lag_stats["p99_ms"] > 10:
+    finished = {p.stem for p in units_dir.glob("*.parquet")}
+    if not set(all_units) <= finished:
+        raise RunInterrupted(
+            f"{cfg.run_id}: {len(set(all_units) & finished)}/{len(all_units)} units"
+        )
+
+    _finalize(out, cfg.slo)
+    state["complete"] = True
+    _atomic_write_json(state, out / "state.json")
+    return out
+
+
+def _finalize(out: Path, slo: SLO) -> None:
+    df = pl.concat(
+        [pl.read_parquet(p) for p in sorted((out / "units").glob("*.parquet"))],
+        how="diagonal_relaxed",
+    )
+    _atomic_write_parquet(df, out / "requests.parquet")
+    summarize(df, slo).write_csv(out / "summary.csv")
+    state = json.loads((out / "state.json").read_text())
+    lags = {s["session"]: s.get("event_loop_lag") for s in state["sessions"]}
+    (out / "client_health.json").write_text(json.dumps({"event_loop_lag": lags}, indent=2))
+    worst = max((v["p99_ms"] for v in lags.values() if v), default=0)
+    if worst > 10:
         console.print(
-            f"[yellow]WARNING: client event-loop lag p99={lag_stats['p99_ms']:.1f} ms; "
+            f"[yellow]WARNING: client event-loop lag p99={worst:.1f} ms; "
             "client may be a bottleneck[/yellow]"
         )
-    return out

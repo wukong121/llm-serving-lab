@@ -1,0 +1,23 @@
+# Short end-to-end check of the whole pipeline (≈10 min on one H100 NVL). Template for real campaigns.
+name: smoke-vllm8b
+defaults:
+  rounds: 2
+  tokenizer_revision: b968826d9c46dd6066d109eabc6255188de91218
+jobs:
+  - id: vllm-0.34-8b
+    server:
+      launch: [serve/vllm.sh, llmlab-vllm, "0", "8000", Qwen/Qwen3-8B,
+               --max-model-len, "32768", --enable-prompt-tokens-details]
+      env: {DOCKER_ENV: "-e VLLM_SERVER_DEV_MODE=1"}
+      container: llmlab-vllm
+      model: Qwen/Qwen3-8B
+    benchmarks:
+      - {workload: workloads/chat-short.yaml, mode: closed, concurrency: [1, 16, 64]}
+      - {workload: workloads/mixed-long-short.yaml, mode: open, qps: [4, 12], requests_per_round: 120}
+      # cold: server restarted, warm: shared system prompt cached by warm-up, clear: cache reset per round
+      - {id: agent-cold, workload: workloads/agent-multiturn.yaml, concurrency: [8],
+         sessions_per_round: 16, restart_server: per_round, warmup: 0}
+      - {id: agent-warm, workload: workloads/agent-multiturn.yaml, concurrency: [8],
+         sessions_per_round: 16}
+      - {id: agent-clear, workload: workloads/agent-multiturn.yaml, concurrency: [8],
+         sessions_per_round: 16, reset_cache_url: "http://localhost:8000/reset_prefix_cache"}

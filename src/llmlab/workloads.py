@@ -127,8 +127,11 @@ def make_system_prompts(spec: AgentSpec, tok: Tokenizer, seed: int) -> list[str]
 
 
 def make_sessions(
-    spec: AgentSpec, tok: Tokenizer, n: int, seed: int, prefix: str = "s"
+    spec: AgentSpec, tok: Tokenizer, n: int, seed: int, session_seed: int, prefix: str = "s"
 ) -> list[AgentSession]:
+    """`seed` fixes the shared system prompts (same across rounds, so the shared prefix can be
+    warm); `session_seed` fixes per-session content and MUST differ between rounds, otherwise a
+    round would hit KV cache left by the identical sessions of the previous round."""
     systems = make_system_prompts(spec, tok, seed)
     return [
         AgentSession(
@@ -136,7 +139,7 @@ def make_sessions(
             systems[i % len(systems)],
             spec,
             tok,
-            random.Random(seed * 1_000_003 + i),
+            random.Random(session_seed * 1_000_003 + i),
         )
         for i in range(n)
     ]
