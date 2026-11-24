@@ -1,0 +1,26 @@
+# DCGM FIELD, Prometheus metric type, help message  (dcgm-exporter 4.9 naming)
+# --- device-level
+DCGM_FI_DEV_SM_CLOCK_HERTZ, gauge, SM clock frequency in hertz.
+DCGM_FI_DEV_MEMORY_CLOCK_HERTZ, gauge, Memory clock frequency in hertz.
+DCGM_FI_DEV_GPU_TEMP_CELSIUS, gauge, GPU temperature (in C).
+DCGM_FI_DEV_MEMORY_TEMP_CELSIUS, gauge, Memory temperature (in C).
+DCGM_FI_DEV_BOARD_POWER_WATTS, gauge, Power draw (in W).
+DCGM_FI_DEV_GPU_ENERGY_JOULES_TOTAL, counter, GPU energy consumed since the driver was reloaded in joules.
+DCGM_FI_DEV_GPU_POWER_THROTTLE_SECONDS_TOTAL, counter, Time below application clocks due to power policy in seconds.
+DCGM_FI_DEV_GPU_THERMAL_THROTTLE_SECONDS_TOTAL, counter, Time below application clocks due to thermal policy in seconds.
+DCGM_FI_DEV_GPU_UTIL_RATIO, gauge, Coarse GPU utilization (nvidia-smi style; NOT used as primary evidence).
+DCGM_FI_DEV_FB_USED_BYTES, gauge, Framebuffer memory used.
+DCGM_FI_DEV_FB_FREE_BYTES, gauge, Framebuffer memory free.
+DCGM_FI_DEV_XID_ERROR, gauge, Value of the last XID error encountered.
+DCGM_FI_DEV_NVLINK_THROUGHPUT_BYTES_PER_SECOND, gauge, NVLink throughput.
+# --- profiling (DCP) metrics: primary evidence for bottleneck analysis
+DCGM_FI_PROF_GR_ENGINE_UTIL_RATIO, gauge, Ratio of time the graphics engine is active.
+DCGM_FI_PROF_SM_UTIL_RATIO, gauge, The ratio of cycles an SM has at least 1 warp assigned.
+DCGM_FI_PROF_SM_OCCUPANCY_RATIO, gauge, The ratio of number of warps resident on an SM.
+DCGM_FI_PROF_TENSOR_UTIL_RATIO, gauge, Ratio of cycles the tensor (HMMA) pipe is active.
+DCGM_FI_PROF_FP16_UTIL_RATIO, gauge, Ratio of cycles the fp16 pipes are active.
+DCGM_FI_PROF_DRAM_UTIL_RATIO, gauge, Ratio of cycles the device memory interface is active sending or receiving data.
+DCGM_FI_PROF_PCIE_TX_BYTES, gauge, PCIe TX bytes per second.
+DCGM_FI_PROF_PCIE_RX_BYTES, gauge, PCIe RX bytes per second.
+DCGM_FI_PROF_NVLINK_TX_BYTES, gauge, NVLink TX bytes per second.
+DCGM_FI_PROF_NVLINK_RX_BYTES, gauge, NVLink RX bytes per second.

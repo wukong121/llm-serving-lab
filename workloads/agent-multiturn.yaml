@@ -1,0 +1,9 @@
+# Interleaved agent sessions: shared system/tool prefix + growing per-session history.
+kind: agent
+name: agent-multiturn
+shared_prefix_tokens: 6000
+num_prefixes: 1
+turns: 6
+user_turn_tokens: 300
+output_tokens: 200
+think_time_s: 0.0

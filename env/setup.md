@@ -55,6 +55,32 @@ Verified: `docker info` → DockerRootDir `/data/docker`;
 
 ## Pending
 
-- HF cache on `/data` and model download (with revision hashes)
-- DCGM / dcgm-exporter
+
+
 - k3s + GPU Operator (before 1E)
+
+## 3. Python tooling (uv)
+
+uv installed from the GitHub release tarball (sha256 verified) into `~/.local/bin` (uv 0.13.9).
+`source env/env.sh` sets PATH and `HF_HOME=/data/hf`. `uv sync` installs the `llmlab` package.
+
+The current shell user was added to the `docker` group; until re-login, run docker commands
+via `sg docker -c '...'`.
+
+## 4. Models
+
+`env/download_models.sh` downloads into `/data/hf` and pins the resolved commit in
+`env/models.lock.tsv`. `serve/*.sh` reads the revision from that file and starts containers with
+`HF_HUB_OFFLINE=1`.
+
+## 5. Observability
+
+`cd observe && docker compose up -d` → dcgm-exporter 4.9.0 (:9400, 1 s, DCP profiling fields incl.
+SM active/occupancy, tensor, DRAM, NVLink), Prometheus v3.16.0 (:9090, 1 s scrape, data in
+/data/prometheus), Grafana 13.3.1 (:3000, data in /data/grafana).
+
+## 6. Engine images
+
+| Engine | Image | Digest |
+|---|---|---|
+| vLLM | vllm/vllm-openai:v0.34.0 | sha256:20fdb089454afbb324efa4110a2c025ff7b27cc1a086e07aa580b18df8ad1ce1 |

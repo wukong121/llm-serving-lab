@@ -1,0 +1,4 @@
+kind: fixed
+name: rag-long
+input_tokens: 8192
+output_tokens: 256

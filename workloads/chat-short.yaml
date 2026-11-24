@@ -1,0 +1,4 @@
+kind: fixed
+name: chat-short
+input_tokens: 256
+output_tokens: 256

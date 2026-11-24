@@ -1,0 +1,4 @@
+kind: fixed
+name: gen-long
+input_tokens: 512
+output_tokens: 2048

@@ -1,0 +1,4 @@
+kind: fixed
+name: smoke
+input_tokens: 128
+output_tokens: 32

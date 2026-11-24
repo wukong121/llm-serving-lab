@@ -1,0 +1,44 @@
+# llm-serving-lab
+
+Reproducible LLM serving benchmarks on Azure `Standard_NC80adis_H100_v5` (2 × H100 NVL, NVLink):
+which engine and precision, single GPU vs TP=2, and whether prefill/decode disaggregation pays off
+for agentic workloads, under explicit latency SLOs.
+
+> Status: environment and benchmark client (M0–M1) done; engine comparisons not yet measured.
+
+## Layout
+
+| Path | Content |
+|---|---|
+| `src/llmlab/` | Async streaming benchmark client, load generators, metrics |
+| `workloads/` | Workload definitions (`chat-short`, `rag-long`, `gen-long`, `mixed-long-short`, `agent-multiturn`) |
+| `serve/` | Engine launch scripts (pinned images, model revisions, NUMA-local CPU pinning) |
+| `observe/` | dcgm-exporter + Prometheus + Grafana (docker compose) |
+| `env/` | Hardware baseline, setup log, model revision lock |
+| `results/<run_id>/` | Raw per-request Parquet, `manifest.json`, `summary.csv` (never overwritten) |
+
+## Measurement rules
+
+- Input tokens counted with the model tokenizer **after** the chat template; checked against the
+  server's `usage.prompt_tokens` for every request.
+- Output length fixed with `max_tokens` + `ignore_eos`; output tokens from server `usage`
+  (a local re-count is flagged as such).
+- TTFT = first content/reasoning token. If none is observed the request is a failure — nothing is
+  estimated. TPOT = (E2E − TTFT) / (output tokens − 1).
+- Closed-loop (fixed concurrency) and open-loop (Poisson arrivals) results are reported separately.
+- Goodput = rate of requests that individually meet both TTFT and TPOT SLOs
+  (default P95-style targets: TTFT ≤ 2 s, TPOT ≤ 50 ms; recompute with `llmlab resummarize`).
+- Warm-up excluded; ≥ 3 rounds per point; P99 only with ≥ 100 samples per round.
+- Client health: event-loop lag is recorded for every run.
+- Cross-checked against NVIDIA AIPerf (all metrics within 5%, see `results/*xcheck*/aiperf/`).
+
+## Quick start
+
+```bash
+source env/env.sh && uv sync
+./env/download_models.sh Qwen/Qwen3-8B
+serve/vllm.sh llmlab-vllm-8b 0 8000 Qwen/Qwen3-8B --enable-prompt-tokens-details
+uv run llmlab run --workload workloads/chat-short.yaml --model Qwen/Qwen3-8B \
+  --concurrency 1,16,64 --tag vllm-8b --container llmlab-vllm-8b
+uv run pytest
+```
