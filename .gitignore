@@ -1,0 +1,10 @@
+docs/GPU_project_reference_analysis_zh.md
+docs/project_plan_zh.md
+Resume_en.pdf
+*.pdf
+
+# python / local
+__pycache__/
+*.pyc
+.venv/
+.env
