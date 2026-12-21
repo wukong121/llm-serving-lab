@@ -1,0 +1,25 @@
+{
+  "fingerprint": "fd44e2e057d3bf82",
+  "total_units": 3,
+  "sessions": [
+    {
+      "session": 0,
+      "started_unix": 1797825215.7132697,
+      "image_id": "docker.io/vllm/vllm-openai@sha256:20fdb089454afbb324efa4110a2c025ff7b27cc1a086e07aa580b18df8ad1ce1",
+      "units_done": [
+        "p00_c16_r0",
+        "p00_c16_r1",
+        "p00_c16_r2"
+      ],
+      "status": "ok",
+      "event_loop_lag": {
+        "p50_ms": 0.11250899955484762,
+        "p99_ms": 1.1956029997600122,
+        "max_ms": 33.56140200070513,
+        "n": 9385
+      },
+      "ended_unix": 1797825313.8714826
+    }
+  ],
+  "complete": true
+}

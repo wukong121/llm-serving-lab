@@ -1,0 +1,16 @@
+# Deployment-overhead check: the exact load point of the Nov docker run
+# results/20261124T083637Z_xcheck-vllm8b_chat-short_closed (vLLM v0.34.0 same image digest,
+# Qwen3-8B, c=16, 256 requests, 256/256, 16 warm-up), now as a Kubernetes Pod. ~5 min.
+name: k8s-xcheck-8b
+defaults:
+  tokenizer_revision: b968826d9c46dd6066d109eabc6255188de91218
+jobs:
+  - id: vllm-8b-pod
+    server:
+      launch: [serve/k8s.sh, vllm, llmlab-vllm, "8000", "1", Qwen/Qwen3-8B,
+               --max-model-len, "32768", --enable-prompt-tokens-details]
+      container: pod/llmlab-vllm
+      model: Qwen/Qwen3-8B
+    benchmarks:
+      - {workload: workloads/chat-short.yaml, concurrency: [16], rounds: 3, requests_per_round: 256,
+         warmup: 16}

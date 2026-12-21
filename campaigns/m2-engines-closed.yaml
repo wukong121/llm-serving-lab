@@ -1,5 +1,6 @@
-# M2 (stage 1, 1A + 1B), closed-loop sweeps on ONE H100 NVL (GPU0), Qwen3-32B-FP8, default engine
-# configs. Open-loop QPS points are chosen from these results in a follow-up campaign.
+# M2 (stage 1, 1A + 1B), closed-loop sweeps on ONE H100 NVL, Qwen3-32B-FP8, default engine configs.
+# Engines run as Kubernetes Pods on the AKS flex GPU node (serve/k8s.sh, env/k8s.md); open a
+# window first: scripts/k8s-window.sh start. Open-loop QPS points are chosen from these results in a follow-up campaign.
 #
 # Prefix-cache controls for agent-multiturn (same for all engines):
 #   warm    – shared system prompt cached by warm-up
@@ -25,53 +26,53 @@ jobs:
   # ---- 1A: vLLM attention backends (+ vLLM side of 1B; "auto" resolves to FLASH_ATTN on H100)
   - id: vllm-fa
     server:
-      launch: [serve/vllm.sh, llmlab-vllm, "0", "8000", Qwen/Qwen3-32B-FP8, --max-model-len, "16384",
+      launch: [serve/k8s.sh, vllm, llmlab-vllm, "8000", "1", Qwen/Qwen3-32B-FP8, --max-model-len, "16384",
                --enable-prompt-tokens-details, --attention-backend, FLASH_ATTN]
-      container: llmlab-vllm
+      container: pod/llmlab-vllm
       model: Qwen/Qwen3-32B-FP8
     benchmarks: [*chat, *rag, *gen, *agent-warm, *agent-cold]
   - id: vllm-flashinfer
     server:
-      launch: [serve/vllm.sh, llmlab-vllm, "0", "8000", Qwen/Qwen3-32B-FP8, --max-model-len, "16384",
+      launch: [serve/k8s.sh, vllm, llmlab-vllm, "8000", "1", Qwen/Qwen3-32B-FP8, --max-model-len, "16384",
                --enable-prompt-tokens-details, --attention-backend, FLASHINFER]
-      container: llmlab-vllm
+      container: pod/llmlab-vllm
       model: Qwen/Qwen3-32B-FP8
     benchmarks: [*chat, *rag]
 
   # ---- 1B: SGLang and TensorRT-LLM, default configs
   - id: sglang
     server:
-      launch: [serve/sglang.sh, llmlab-sglang, "0", "8000", Qwen/Qwen3-32B-FP8, --context-length, "16384"]
-      container: llmlab-sglang
+      launch: [serve/k8s.sh, sglang, llmlab-sglang, "8000", "1", Qwen/Qwen3-32B-FP8, --context-length, "16384"]
+      container: pod/llmlab-sglang
       model: Qwen/Qwen3-32B-FP8
     benchmarks: [*chat, *rag, *gen, *agent-warm, *agent-cold]
   - id: trtllm
     server:
-      launch: [serve/trtllm.sh, llmlab-trtllm, "0", "8000", Qwen/Qwen3-32B-FP8, --max_seq_len, "16384",
+      launch: [serve/k8s.sh, trtllm, llmlab-trtllm, "8000", "1", Qwen/Qwen3-32B-FP8, --max_seq_len, "16384",
                --enable_chunked_prefill]
-      container: llmlab-trtllm
+      container: pod/llmlab-trtllm
       model: Qwen/Qwen3-32B-FP8
     benchmarks: [*chat, *rag, *gen, *agent-warm, *agent-cold]
 
   # ---- prefix caching disabled (agent workload only)
   - id: vllm-fa-nocache
     server:
-      launch: [serve/vllm.sh, llmlab-vllm, "0", "8000", Qwen/Qwen3-32B-FP8, --max-model-len, "16384",
+      launch: [serve/k8s.sh, vllm, llmlab-vllm, "8000", "1", Qwen/Qwen3-32B-FP8, --max-model-len, "16384",
                --enable-prompt-tokens-details, --attention-backend, FLASH_ATTN, --no-enable-prefix-caching]
-      container: llmlab-vllm
+      container: pod/llmlab-vllm
       model: Qwen/Qwen3-32B-FP8
     benchmarks: [*agent-nocache]
   - id: sglang-nocache
     server:
-      launch: [serve/sglang.sh, llmlab-sglang, "0", "8000", Qwen/Qwen3-32B-FP8, --context-length, "16384",
+      launch: [serve/k8s.sh, sglang, llmlab-sglang, "8000", "1", Qwen/Qwen3-32B-FP8, --context-length, "16384",
                --disable-radix-cache]
-      container: llmlab-sglang
+      container: pod/llmlab-sglang
       model: Qwen/Qwen3-32B-FP8
     benchmarks: [*agent-nocache]
   - id: trtllm-nocache
     server:
-      launch: [serve/trtllm.sh, llmlab-trtllm, "0", "8000", Qwen/Qwen3-32B-FP8, --max_seq_len, "16384", --enable_chunked_prefill,
-               --config, /lab/serve/trtllm/no-block-reuse.yaml]
-      container: llmlab-trtllm
+      launch: [serve/k8s.sh, trtllm, llmlab-trtllm, "8000", "1", Qwen/Qwen3-32B-FP8, --max_seq_len, "16384", --enable_chunked_prefill,
+               --config, /llmlab/trtllm-no-block-reuse.yaml]
+      container: pod/llmlab-trtllm
       model: Qwen/Qwen3-32B-FP8
     benchmarks: [*agent-nocache]

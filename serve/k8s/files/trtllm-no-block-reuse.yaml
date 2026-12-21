@@ -1,0 +1,3 @@
+# TensorRT-LLM has no "flush prefix cache" endpoint; the no-cache control disables KV block reuse.
+kv_cache_config:
+  enable_block_reuse: false

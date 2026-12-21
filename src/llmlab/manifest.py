@@ -42,6 +42,11 @@ def gpu_info() -> dict[str, Any]:
 
 
 def container_info(name: str) -> dict[str, Any] | None:
+    """`pod/<name>` → Kubernetes Pod in the llmlab namespace; otherwise a docker container."""
+    if name.startswith("pod/"):
+        from llmlab import k8s
+
+        return k8s.pod_info(name.removeprefix("pod/"))
     raw = _sh("docker", "inspect", name)
     if not raw:
         return None

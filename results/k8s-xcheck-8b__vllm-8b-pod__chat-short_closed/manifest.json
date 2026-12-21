@@ -1,0 +1,161 @@
+{
+  "created_utc": "2026-12-21T03:53:38.535463+00:00",
+  "host": "dev-h100-dual-yixing",
+  "git": {
+    "commit": "983d93207e7b4452652483f27db92160cce4db79",
+    "dirty": true
+  },
+  "gpu": {
+    "gpus": [
+      [
+        "0",
+        "NVIDIA H100 NVL",
+        "GPU-6a351a15-6a16-7d1b-1afb-96df43685aef",
+        "620.70.10",
+        "91533 MiB",
+        "95830 MiB",
+        "400.00 W",
+        "1785 MHz",
+        "1785 MHz",
+        "Enabled"
+      ],
+      [
+        "1",
+        "NVIDIA H100 NVL",
+        "GPU-1aa97de3-35b7-81f3-5127-61833772ed1a",
+        "620.70.10",
+        "0 MiB",
+        "95830 MiB",
+        "400.00 W",
+        "345 MHz",
+        "1785 MHz",
+        "Enabled"
+      ]
+    ],
+    "compute_apps": [
+      [
+        "GPU-6a351a15-6a16-7d1b-1afb-96df43685aef",
+        "39510",
+        "VLLM::EngineCore",
+        "91524 MiB"
+      ]
+    ]
+  },
+  "run_id": "k8s-xcheck-8b__vllm-8b-pod__chat-short_closed",
+  "fingerprint": "fd44e2e057d3bf82",
+  "config": {
+    "run_id": "k8s-xcheck-8b__vllm-8b-pod__chat-short_closed",
+    "out_dir": "results",
+    "endpoint": {
+      "base_url": "http://localhost:8000",
+      "model": "Qwen/Qwen3-8B",
+      "timeout_s": 600.0,
+      "ignore_eos": true,
+      "disable_thinking": true,
+      "seed": 0,
+      "extra_body": null
+    },
+    "tokenizer": "Qwen/Qwen3-8B",
+    "tokenizer_revision": "b968826d9c46dd6066d109eabc6255188de91218",
+    "workload_path": "workloads/chat-short.yaml",
+    "mode": "closed",
+    "concurrency": [
+      16
+    ],
+    "qps": [],
+    "rounds": 3,
+    "requests_per_round": 256,
+    "min_requests": 64,
+    "waves": 8,
+    "sessions_per_round": null,
+    "warmup": 16,
+    "seed": 0,
+    "reset_cache_url": null,
+    "container": "pod/llmlab-vllm",
+    "slo": {
+      "ttft_ms": 2000.0,
+      "tpot_ms": 50.0
+    }
+  },
+  "workload": {
+    "kind": "fixed",
+    "name": "chat-short",
+    "input_tokens": 256,
+    "output_tokens": 256,
+    "input_jitter": 0.0
+  },
+  "server_models": {
+    "object": "list",
+    "data": [
+      {
+        "id": "Qwen/Qwen3-8B",
+        "object": "model",
+        "created": 1797825218,
+        "owned_by": "vllm",
+        "root": "Qwen/Qwen3-8B",
+        "parent": null,
+        "max_model_len": 32768,
+        "permission": [
+          {
+            "id": "modelperm-8e6dd5448c95f1eb",
+            "object": "model_permission",
+            "created": 1797825218,
+            "allow_create_engine": false,
+            "allow_sampling": true,
+            "allow_logprobs": true,
+            "allow_search_indices": false,
+            "allow_view": true,
+            "allow_fine_tuning": false,
+            "organization": "*",
+            "group": null,
+            "is_blocking": false
+          }
+        ]
+      }
+    ]
+  },
+  "container": {
+    "kind": "k8s-pod",
+    "name": "llmlab-vllm",
+    "namespace": "llmlab",
+    "node": "dev-h100-dual-yixing",
+    "image": "vllm/vllm-openai@sha256:20fdb089454afbb324efa4110a2c025ff7b27cc1a086e07aa580b18df8ad1ce1",
+    "image_id": "docker.io/vllm/vllm-openai@sha256:20fdb089454afbb324efa4110a2c025ff7b27cc1a086e07aa580b18df8ad1ce1",
+    "command": [
+      "/bin/sh",
+      "/llmlab/entry.sh",
+      "vllm",
+      "serve",
+      "Qwen/Qwen3-8B",
+      "--revision",
+      "b968826d9c46dd6066d109eabc6255188de91218",
+      "--served-model-name",
+      "Qwen/Qwen3-8B",
+      "--host",
+      "0.0.0.0",
+      "--port",
+      "8000",
+      "--max-model-len",
+      "32768",
+      "--enable-prompt-tokens-details"
+    ],
+    "resources": {
+      "limits": {
+        "cpu": "38",
+        "memory": "256Gi",
+        "nvidia.com/gpu": "1"
+      },
+      "requests": {
+        "cpu": "38",
+        "memory": "256Gi",
+        "nvidia.com/gpu": "1"
+      }
+    },
+    "qos": "Guaranteed",
+    "placement": [
+      "[llmlab] gpu: 0, GPU-6a351a15-6a16-7d1b-1afb-96df43685aef, 00000001:00:00.0",
+      "[llmlab] cpu pinning: numa_node=0 cpus=0-39"
+    ]
+  },
+  "run_start_unix": 1797825215.7132697
+}

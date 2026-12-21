@@ -1,0 +1,6 @@
+{"t": 1797824985.7348206, "kind": "start", "deadline": null}
+{"t": 1797825215.3823047, "kind": "server_up", "job": "vllm-8b-pod"}
+{"t": 1797825215.3826065, "kind": "bench_start", "run_id": "k8s-xcheck-8b__vllm-8b-pod__chat-short_closed", "resume": false}
+{"t": 1797825313.984849, "kind": "bench_done", "run_id": "k8s-xcheck-8b__vllm-8b-pod__chat-short_closed"}
+{"t": 1797825316.3849041, "kind": "server_down", "job": "vllm-8b-pod"}
+{"t": 1797825316.3850071, "kind": "end"}

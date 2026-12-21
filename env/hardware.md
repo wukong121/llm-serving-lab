@@ -27,3 +27,12 @@ Recorded 2026-11-24 (after Secure Boot was disabled and the VM restarted).
 Note: `/dev/sdX` names change across reboots (data disk was `sda` before reboot, `sdc` after). Never hard-code device names.
 
 Raw dumps: `nvidia-smi -q`, `nvidia-smi topo -m`, `nvidia-smi nvlink -s` can be regenerated with `env/collect_baseline.sh`.
+
+## Change log
+
+- **2026-12 (observed 12-21):** after the VM was deallocated during another PoC it landed on different
+  physical GPUs: GPU0 `GPU-6a351a15-6a16-7d1b-1afb-96df43685aef`, GPU1
+  `GPU-1aa97de3-35b7-81f3-5127-61833772ed1a` (November: `GPU-833e28f2…`, `GPU-493d736b…`). Same VBIOS
+  96.00.9F.00.04, 400 W limit, NV12 topology and NUMA mapping. Every run manifest records the GPU UUID.
+- The VM is now an AKS flex node; engines run as Pods (see `env/k8s.md`). Host Docker is masked by the
+  flex-node agent.

@@ -27,11 +27,13 @@ The server container started by the campaign is always removed on exit (by name 
 from __future__ import annotations
 
 import asyncio
+import functools
 import json
 import os
 import re
 import signal
 import time
+from collections.abc import Callable
 from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any, Literal
@@ -187,6 +189,11 @@ async def _sh(cmd: list[str], env: dict[str, str]) -> None:
 
 
 async def _stop_container(name: str) -> None:
+    if name.startswith("pod/"):
+        from llmlab import k8s
+
+        await asyncio.to_thread(k8s.down, name.removeprefix("pod/"))
+        return
     p = await asyncio.create_subprocess_exec(
         "docker",
         "rm",
@@ -196,6 +203,28 @@ async def _stop_container(name: str) -> None:
         stderr=asyncio.subprocess.DEVNULL,
     )
     await p.wait()
+
+
+async def _gpu_exclusive(stop: _Stop, event: Callable[..., None], poll_s: float = 30) -> None:
+    """Block while other workloads hold GPUs on the benchmark node (k8s jobs only)."""
+    from llmlab import k8s
+
+    if not await asyncio.to_thread(k8s.node_tainted):
+        console.print(
+            f"[yellow]node is not tainted with {k8s.TAINT_KEY}; other jobs may land "
+            "on it (run scripts/k8s-window.sh start)[/yellow]"
+        )
+    waited = False
+    while busy := await asyncio.to_thread(k8s.foreign_gpu_pods):
+        if not waited:
+            console.print(f"[yellow]GPU busy with foreign pods {busy}; waiting[/yellow]")
+            event(kind="gpu_busy_wait", pods=busy)
+            waited = True
+        if stop():
+            return
+        await asyncio.sleep(poll_s)
+    if waited:
+        event(kind="gpu_free")
 
 
 async def run_campaign(
@@ -249,7 +278,12 @@ async def run_campaign(
                                 event(kind="server_restart", job=job.id)
                                 await _sh(job.server.launch, job.server.env)
 
-                        await run(cfg, resume=resume, should_stop=stop, before_round=restart)
+                        guard = None
+                        if job.server.container.startswith("pod/"):
+                            guard = functools.partial(_gpu_exclusive, stop, event)
+                        await run(
+                            cfg, resume=resume, should_stop=stop, before_round=restart, guard=guard
+                        )
                         event(kind="bench_done", run_id=cfg.run_id)
                     except RunInterrupted as e:
                         event(kind="bench_stopped", run_id=cfg.run_id, detail=str(e))

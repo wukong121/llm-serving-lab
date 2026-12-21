@@ -81,6 +81,10 @@ SM active/occupancy, tensor, DRAM, NVLink), Prometheus v3.16.0 (:9090, 1 s scrap
 
 ## 6. Engine images
 
+> Correction (2026-12-21): Docker 29 uses the containerd image store, so images were in
+> `/var/lib/containerd` on the OS disk, **not** in `/data/docker` as assumed. That store now sits in
+> `/data/containerd-host`. Engines now run on Kubernetes (`env/k8s.md`) by the same digests.
+
 | Engine | Image | Digest |
 |---|---|---|
 | vLLM | vllm/vllm-openai:v0.34.0 | sha256:20fdb089454afbb324efa4110a2c025ff7b27cc1a086e07aa580b18df8ad1ce1 |

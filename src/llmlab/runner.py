@@ -146,6 +146,7 @@ async def run(
     resume: bool = False,
     should_stop: Callable[[], bool] | None = None,
     before_round: Callable[[], Awaitable[None]] | None = None,
+    guard: Callable[[], Awaitable[None]] | None = None,
 ) -> Path:
     """Run (or resume) a benchmark. Raises RunInterrupted if stopped before completion."""
     out = cfg.out_dir / cfg.run_id
@@ -237,6 +238,11 @@ async def run(
                     if before_round and rnd >= 0:
                         await before_round()  # e.g. restart the server for a cold round
                         await _wait_ready(http, ep.base_url)
+                    if guard:
+                        await guard()  # e.g. wait until no foreign workload uses the GPUs
+                        if should_stop and should_stop():
+                            stopped = True
+                            break
                     key = unit_key(pi, conc, qps, rnd)
                     phase = "warmup" if rnd < 0 else "measure"
                     # workload name is mixed in so different workloads on the same server never
