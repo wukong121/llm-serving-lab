@@ -19,7 +19,20 @@ def _sh(*cmd: str) -> str | None:
 
 def git_info(repo: Path) -> dict[str, Any]:
     sha = _sh("git", "-C", str(repo), "rev-parse", "HEAD")
-    dirty = _sh("git", "-C", str(repo), "status", "--porcelain")
+    # "dirty" = uncommitted changes to tracked code/config; measurement output (results/, logs/)
+    # written by the running campaign itself must not count
+    dirty = _sh(
+        "git",
+        "-C",
+        str(repo),
+        "status",
+        "--porcelain",
+        "--untracked-files=no",
+        "--",
+        ".",
+        ":(exclude)results",
+        ":(exclude)logs",
+    )
     return {"commit": sha.strip() if sha else None, "dirty": bool(dirty and dirty.strip())}
 
 
