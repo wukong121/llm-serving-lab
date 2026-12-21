@@ -88,30 +88,69 @@ def unit_key(pi: int, conc: int | None, qps: float | None, rnd: int) -> str:
     return f"p{pi:02d}_{label}_" + ("warmup" if rnd < 0 else f"r{rnd}")
 
 
+def _fsync_dir(d: Path) -> None:
+    fd = os.open(d, os.O_RDONLY)
+    try:
+        os.fsync(fd)
+    finally:
+        os.close(fd)
+
+
 def _atomic_write_parquet(df: pl.DataFrame, path: Path) -> None:
+    """Write → fsync file → rename → fsync directory: survives power loss at any point
+    (either the old state or the complete new file is visible, never a torn file)."""
     tmp = path.with_suffix(".parquet.tmp")
     df.write_parquet(tmp)
     with open(tmp, "rb") as f:
         os.fsync(f.fileno())
     tmp.replace(path)
+    _fsync_dir(path.parent)
 
 
 def _atomic_write_json(obj: dict, path: Path) -> None:
     tmp = path.with_suffix(".json.tmp")
-    tmp.write_text(json.dumps(obj, indent=2, default=str))
+    with open(tmp, "w") as f:
+        f.write(json.dumps(obj, indent=2, default=str))
+        f.flush()
+        os.fsync(f.fileno())
     tmp.replace(path)
+    _fsync_dir(path.parent)
+
+
+def _unit_ok(p: Path) -> bool:
+    try:
+        return pl.scan_parquet(p).select(pl.len()).collect().item() > 0
+    except Exception:
+        return False
+
+
+def _quarantine_bad_units(units_dir: Path) -> list[str]:
+    """Move unreadable unit files aside so they are re-measured; leftover *.tmp are ignored."""
+    bad = []
+    for p in sorted(units_dir.glob("*.parquet")):
+        if not _unit_ok(p):
+            p.replace(p.with_suffix(f".corrupt-{int(time.time())}"))
+            bad.append(p.stem)
+    return bad
+
+
+def _read_state(out: Path) -> dict | None:
+    try:
+        return json.loads((out / "state.json").read_text())
+    except (OSError, ValueError):
+        return None
 
 
 def run_status(out: Path) -> dict:
     """Completed / pending units of a run directory (no server needed)."""
-    state = json.loads((out / "state.json").read_text())
+    state = _read_state(out) or {}
     done = {p.stem for p in (out / "units").glob("*.parquet") if "warmup" not in p.stem}
     return {
         "run_id": out.name,
         "complete": state.get("complete", False),
         "done_units": len(done),
-        "total_units": state["total_units"],
-        "sessions": len(state["sessions"]),
+        "total_units": state.get("total_units"),
+        "sessions": len(state.get("sessions", [])),
     }
 
 
@@ -160,7 +199,22 @@ async def run(
     if out.exists():
         if not resume:
             raise FileExistsError(f"{out} exists; pass resume=True (--resume) to continue it")
-        state = json.loads((out / "state.json").read_text())
+        state = _read_state(out)
+        if state is None:  # torn/missing state.json after a crash: rebuild from what is on disk
+            try:
+                prev_fp = json.loads((out / "manifest.json").read_text())["fingerprint"]
+            except (OSError, ValueError, KeyError):
+                prev_fp = fp
+            state = {
+                "fingerprint": prev_fp,
+                "total_units": len(all_units),
+                "sessions": [],
+                "complete": False,
+                "rebuilt_unix": time.time(),
+            }
+            console.print(
+                f"[yellow][{cfg.run_id}] state.json unreadable; rebuilt from units[/yellow]"
+            )
         if state["fingerprint"] != fp:
             raise ValueError(
                 f"config fingerprint changed ({state['fingerprint']} → {fp}); "
@@ -184,6 +238,12 @@ async def run(
     tok = Tokenizer(cfg.tokenizer, cfg.tokenizer_revision, cfg.endpoint.disable_thinking)
     wl_salt = zlib.crc32(spec.name.encode()) * 1_000_003
     ep = cfg.endpoint
+    bad = _quarantine_bad_units(units_dir)
+    if bad:
+        console.print(f"[yellow][{cfg.run_id}] re-measuring unreadable units: {bad}[/yellow]")
+    for s_ in state["sessions"]:  # a session still "running" on disk ended by crash/power loss
+        if s_.get("status") == "running":
+            s_["status"] = "crashed"
     done = {p.stem for p in units_dir.glob("*.parquet")}
     session_no = len(state["sessions"])
     lag = LoopLag()
@@ -202,6 +262,8 @@ async def run(
         "session": session_no,
         "started_unix": t0_unix,
         "image_id": _image_id(container),
+        "gpu_placement": (container or {}).get("placement"),
+        "quarantined_units": bad,
         "units_done": [],
         "status": "running",
     }

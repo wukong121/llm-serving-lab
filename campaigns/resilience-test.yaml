@@ -1,0 +1,18 @@
+# Short campaign used to test unattended resume (kill -9 / reboot). Qwen3-8B on vLLM, ~10 min.
+name: resilience-test
+defaults:
+  tokenizer_revision: b968826d9c46dd6066d109eabc6255188de91218
+  rounds: 3
+  min_requests: 32
+  waves: 4
+jobs:
+  - id: vllm-8b
+    server:
+      launch: [serve/k8s.sh, vllm, llmlab-vllm, "8000", "1", Qwen/Qwen3-8B, --max-model-len, "16384",
+               --enable-prompt-tokens-details]
+      container: pod/llmlab-vllm
+      model: Qwen/Qwen3-8B
+    benchmarks:
+      - {workload: workloads/chat-short.yaml, concurrency: [1, 4, 16]}
+      - {id: agent-cold, workload: workloads/agent-multiturn.yaml, concurrency: [4], rounds: 2,
+         sessions_per_round: 4, warmup: 0, restart_server: per_round}

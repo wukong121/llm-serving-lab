@@ -1,0 +1,24 @@
+[Unit]
+Description=llm-serving-lab campaign %i (auto-resumes after reboot / power loss)
+Wants=network-online.target
+After=network-online.target systemd-nspawn@kube1.service
+
+[Service]
+Type=simple
+User=azureuser
+WorkingDirectory=/home/azureuser/Codes/llm-serving-lab
+Environment=HOME=/home/azureuser
+Environment=KUBECONFIG=/home/azureuser/.kube/osmo-flex-admin
+Environment=PATH=/home/azureuser/.local/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+ExecStart=/home/azureuser/Codes/llm-serving-lab/scripts/campaign-supervisor.sh campaigns/%i.yaml
+# supervisor crash → restart; 0 = complete, 3 = gave up (needs a human) → stay stopped
+Restart=on-failure
+RestartSec=120
+RestartPreventExitStatus=0 3
+# SIGTERM to the whole group: the campaign finishes/abandons the unit in flight; then SIGKILL.
+# Either way at most one unit is lost; it is re-measured on the next start.
+KillMode=control-group
+TimeoutStopSec=150
+
+[Install]
+WantedBy=multi-user.target

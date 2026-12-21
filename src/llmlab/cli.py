@@ -177,6 +177,24 @@ def campaign_run(
         raise typer.Exit(3)
 
 
+@campaign_app.command("progress")
+def campaign_progress(file: Path) -> None:
+    """Machine-readable progress: `<done_units> <total_units> <complete:0|1>`."""
+    from llmlab.campaign import bench_state
+
+    c = Campaign.load(file)
+    done = total = 0
+    complete = True
+    for job in c.jobs:
+        for b in job.benchmarks:
+            st = bench_state(c, job, b)
+            cfg = c.run_config(job, b)
+            done += st["done_units"]
+            total += len(cfg.points()) * cfg.rounds
+            complete &= bool(st["complete"])
+    print(done, total, int(complete))
+
+
 @campaign_app.command("status")
 def campaign_status(file: Path) -> None:
     """Progress of every benchmark in a campaign (reads results/, no server needed)."""

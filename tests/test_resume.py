@@ -174,3 +174,44 @@ async def test_campaign_per_round_restart_and_no_warmup(server, tmp_path):
     assert marker.read_text().count("up") == 3  # one fresh server per measured round
     df = pl.read_parquet(tmp_path / "cold__mock__smoke_closed" / "requests.parquet")
     assert set(df["phase"].unique()) == {"measure"}  # warmup: 0 really means no warm-up
+
+
+async def test_power_loss_debris_is_recovered(server, tmp_path):
+    """Simulate what a power cut can leave behind and check the resumed run equals a clean one."""
+    full = await run(cfg(server, tmp_path, "clean"))
+
+    c = cfg(server, tmp_path, "crash")
+    with pytest.raises(RunInterrupted):
+        await run(c, should_stop=stop_after(4))  # warmup + 3 rounds of point 0 → 3 units
+    out = tmp_path / "crash"
+    units = out / "units"
+    # 1) a unit file torn mid-write (bypassing the atomic path) and a leftover temp file
+    torn = units / "p00_c2_r1.parquet"
+    torn.write_bytes(torn.read_bytes()[:100])
+    (units / "p01_c4_r0.parquet.tmp").write_bytes(b"partial")
+    # 2) the session was still "running" when the machine died; state.json is garbage
+    st = json.loads((out / "state.json").read_text())
+    st["sessions"][-1]["status"] = "running"
+    (out / "state.json").write_text(json.dumps(st))
+    (out / "state.json").write_text('{"fingerprint": "tru')  # torn json
+
+    resumed = await run(c, resume=True)
+
+    assert measured(full).equals(measured(resumed))  # torn unit re-measured, nothing duplicated
+    assert list(units.glob("*.corrupt-*"))  # bad file kept aside for inspection, not deleted
+    state = json.loads((resumed / "state.json").read_text())
+    assert state["complete"] and "rebuilt_unix" in state
+    assert "p00_c2_r1" in state["sessions"][-1]["quarantined_units"]
+
+
+async def test_crashed_session_is_labelled(server, tmp_path):
+    c = cfg(server, tmp_path, "lbl")
+    with pytest.raises(RunInterrupted):
+        await run(c, should_stop=stop_after(2))
+    out = tmp_path / "lbl"
+    st = json.loads((out / "state.json").read_text())
+    st["sessions"][-1]["status"] = "running"  # as if killed by power loss
+    (out / "state.json").write_text(json.dumps(st))
+    await run(c, resume=True)
+    st = json.loads((out / "state.json").read_text())
+    assert [s["status"] for s in st["sessions"]] == ["crashed", "ok"]
