@@ -28,6 +28,7 @@ import yaml
 NAMESPACE = "llmlab"
 NODE = os.environ.get("LLMLAB_NODE", "dev-h100-dual-yixing")
 TAINT_KEY = "llmlab.io/benchmark"
+NODE_GPUS = int(os.environ.get("LLMLAB_NODE_GPUS", "2"))
 REPO = Path(__file__).resolve().parents[2]
 KUBECONFIG = os.environ.get("KUBECONFIG", str(Path.home() / ".kube" / "osmo-flex-admin"))
 
@@ -124,16 +125,32 @@ def pod_manifest(
     gpus: int,
     extra: list[str],
     env: dict[str, str] | None = None,
+    reserve_gpus: int | None = None,
     cpus_per_gpu: int = 38,
     mem_gi_per_gpu: int = 256,
 ) -> dict[str, Any]:
     argv = [a.replace("{port}", str(port)) for a in engine_argv(engine, model, extra)]
+    # Reserve the whole node by default (all GPUs), but let the engine use only the first
+    # `gpus` of them. This pins single-GPU runs to the same physical GPU0 (the device plugin
+    # would otherwise pick either card) and keeps the other GPU idle, as the plan requires.
+    reserve = max(gpus, reserve_gpus if reserve_gpus is not None else NODE_GPUS)
+    use = ",".join(str(i) for i in range(gpus))
     res = {
-        "cpu": str(cpus_per_gpu * gpus),
-        "memory": f"{mem_gi_per_gpu * gpus}Gi",
-        "nvidia.com/gpu": str(gpus),
+        "cpu": str(cpus_per_gpu * reserve),
+        "memory": f"{mem_gi_per_gpu * reserve}Gi",
+        "nvidia.com/gpu": str(reserve),
     }
-    envs = {"HF_HUB_OFFLINE": "1", "HF_HOME": "/root/.cache/huggingface", **(env or {})}
+    # models are mounted read-only; HF "modules" (remote-code lock files, written by TRT-LLM)
+    # must live elsewhere
+    envs = {
+        "HF_HUB_OFFLINE": "1",
+        "HF_HOME": "/root/.cache/huggingface",
+        "HF_MODULES_CACHE": "/tmp/hf_modules",
+        "CUDA_DEVICE_ORDER": "PCI_BUS_ID",
+        "CUDA_VISIBLE_DEVICES": use,
+        "LLMLAB_GPUS": use,
+        **(env or {}),
+    }
     return {
         "apiVersion": "v1",
         "kind": "Pod",

@@ -260,8 +260,8 @@ async def run_campaign(
                         return False
                     if not started or b.restart_server:
                         console.print(f"[bold]{job.id}[/bold]: starting server")
+                        started = True  # set first: a failed launch must still be cleaned up
                         await _sh(job.server.launch, job.server.env)
-                        started = True
                         event(kind="server_up", job=job.id)
                     cfg = c.run_config(job, b)
                     resume = (c.out_dir / cfg.run_id).exists()

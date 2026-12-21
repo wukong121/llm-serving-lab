@@ -9,7 +9,10 @@ def test_pod_manifest_measurement_properties():
     c = spec["containers"][0]
     assert spec["hostNetwork"] and spec["hostIPC"]  # same network path as the docker runs
     assert c["resources"]["requests"] == c["resources"]["limits"]  # Guaranteed QoS
-    assert c["resources"]["limits"]["nvidia.com/gpu"] == "1"
+    # whole node reserved (other GPU stays idle), engine restricted to GPU0
+    assert c["resources"]["limits"]["nvidia.com/gpu"] == str(k8s.NODE_GPUS)
+    env = {e["name"]: e["value"] for e in c["env"]}
+    assert env["CUDA_VISIBLE_DEVICES"] == env["LLMLAB_GPUS"] == "0"
     assert "@sha256:" in c["image"]  # pinned by digest
     assert c["command"][:2] == ["/bin/sh", "/llmlab/entry.sh"]  # NUMA pinning wrapper
     assert "8001" in c["command"] and "{port}" not in " ".join(c["command"])
@@ -25,3 +28,10 @@ def test_two_gpu_pod_scales_resources():
     m = k8s.pod_manifest("p", "sglang", "Qwen/Qwen3-8B", 8000, 2, [])
     lim = m["spec"]["containers"][0]["resources"]["limits"]
     assert lim["nvidia.com/gpu"] == "2" and lim["cpu"] == "76"
+    env = {e["name"]: e["value"] for e in m["spec"]["containers"][0]["env"]}
+    assert env["CUDA_VISIBLE_DEVICES"] == "0,1"
+
+
+def test_replica_pods_can_reserve_one_gpu():
+    m = k8s.pod_manifest("p", "sglang", "Qwen/Qwen3-8B", 8000, 1, [], reserve_gpus=1)
+    assert m["spec"]["containers"][0]["resources"]["limits"]["nvidia.com/gpu"] == "1"
