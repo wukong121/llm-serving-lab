@@ -36,3 +36,8 @@ Raw dumps: `nvidia-smi -q`, `nvidia-smi topo -m`, `nvidia-smi nvlink -s` can be 
   96.00.9F.00.04, 400 W limit, NV12 topology and NUMA mapping. Every run manifest records the GPU UUID.
 - The VM is now an AKS flex node; engines run as Pods (see `env/k8s.md`). Host Docker is masked by the
   flex-node agent.
+- **2026-12-21 16:49 UTC → 12-22 01:38 UTC:** VM stopped (graceful, during M2) and came back on different
+  physical GPUs: GPU0 `GPU-f0f250cc-cbc7-8658-52cb-2aaba834e289`, GPU1
+  `GPU-ffc2cda7-4362-8346-6ecc-ef11eb6e7bf3`. M2 resumed automatically at 201/258 units. Units 1–201 ran
+  on `GPU-6a351a15…`, the remaining 57 (trtllm gen-long c32/c64, trtllm agent-warm/cold, all nocache jobs)
+  on `GPU-f0f250cc…`; no load point mixes hardware. A cross-hardware calibration is planned after M2.
