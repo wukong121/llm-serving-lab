@@ -1,0 +1,15 @@
+{
+  "dataset": "/data/hf/hub/datasets--openai--gsm8k/snapshots/740312add88f781978c0658806c59bc2815b9866/main/test-00000-of-00001.parquet",
+  "n": 1319,
+  "correct": 1259,
+  "accuracy": 0.954510993176649,
+  "ci95": [
+    0.9418846379245696,
+    0.9644975018569433
+  ],
+  "errors": 0,
+  "truncated": 1,
+  "model": "Qwen/Qwen3-32B-FP8",
+  "max_tokens": 1024,
+  "seconds": 183.32818174362183
+}

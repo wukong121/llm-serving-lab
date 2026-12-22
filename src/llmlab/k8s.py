@@ -254,7 +254,7 @@ def logs(name: str, tail: int = 60) -> str:
     return kubectl("-n", NAMESPACE, "logs", name, f"--tail={tail}", check=False)
 
 
-def down(name: str) -> None:
+def down(name: str, timeout: str = "180s") -> None:
     kubectl(
         "-n",
         NAMESPACE,
@@ -263,7 +263,7 @@ def down(name: str) -> None:
         name,
         "--ignore-not-found",
         "--wait=true",
-        "--timeout=180s",
+        f"--timeout={timeout}",
         check=False,
     )
 

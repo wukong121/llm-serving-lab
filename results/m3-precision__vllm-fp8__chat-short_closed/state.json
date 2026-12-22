@@ -1,0 +1,21 @@
+{
+  "fingerprint": "56b26e9e13ea71e8",
+  "total_units": 18,
+  "sessions": [
+    {
+      "session": 0,
+      "started_unix": 1797922059.3003054,
+      "image_id": "docker.io/vllm/vllm-openai@sha256:20fdb089454afbb324efa4110a2c025ff7b27cc1a086e07aa580b18df8ad1ce1",
+      "gpu_placement": [
+        "[llmlab] visible gpu: 0, GPU-f0f250cc-cbc7-8658-52cb-2aaba834e289, 00000001:00:00.0",
+        "[llmlab] visible gpu: 1, GPU-ffc2cda7-4362-8346-6ecc-ef11eb6e7bf3, 00000002:00:00.0",
+        "[llmlab] engine uses gpu index: 0",
+        "[llmlab] cpu pinning: numa_node=0 cpus=0-39"
+      ],
+      "quarantined_units": [],
+      "units_done": [],
+      "status": "running"
+    }
+  ],
+  "complete": false
+}
