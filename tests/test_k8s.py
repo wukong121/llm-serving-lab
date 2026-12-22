@@ -35,3 +35,15 @@ def test_two_gpu_pod_scales_resources():
 def test_replica_pods_can_reserve_one_gpu():
     m = k8s.pod_manifest("p", "sglang", "Qwen/Qwen3-8B", 8000, 1, [], reserve_gpus=1)
     assert m["spec"]["containers"][0]["resources"]["limits"]["nvidia.com/gpu"] == "1"
+
+
+def test_nsys_profile_pod():
+    m = k8s.pod_manifest("p", "vllm", "Qwen/Qwen3-8B", 8000, 1, [], nsys_output="x")
+    c = m["spec"]["containers"][0]
+    cmd = c["command"]
+    assert cmd[2] == k8s.NSYS and "--capture-range=cudaProfilerApi" in cmd
+    assert cmd[-2:] == ["--profiler-config.profiler", "cuda"]
+    assert {v["name"] for v in c["volumeMounts"]} >= {"tools", "profiles"}
+    assert m["spec"]["terminationGracePeriodSeconds"] == 600
+    plain = k8s.pod_manifest("p", "vllm", "Qwen/Qwen3-8B", 8000, 1, [])
+    assert k8s.NSYS not in plain["spec"]["containers"][0]["command"]

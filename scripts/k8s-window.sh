@@ -14,7 +14,8 @@ TAINT="llmlab.io/benchmark=true:NoSchedule"
 K1=/var/lib/machines/kube1
 
 leader() { machinectl show kube1 -p Leader --value; }
-hf_bound() { sudo grep -q " /data/hf " "/proc/$(leader)/mounts"; }
+bound() { sudo grep -q " $1 " "/proc/$(leader)/mounts"; }
+hf_bound() { bound /data/hf; }
 
 case "${1:-status}" in
   start)
@@ -25,6 +26,10 @@ case "${1:-status}" in
       sudo machinectl bind --read-only --mkdir kube1 /data/hf /data/hf
       echo "bound /data/hf read-only into kube1"
     fi
+    # profiling (M3/1D): Nsight Systems CLI (read-only) and the report directory
+    sudo mkdir -p /data/tools /data/llmlab-profiles && sudo chown "$USER:$USER" /data/llmlab-profiles
+    bound /data/tools || sudo machinectl bind --read-only --mkdir kube1 /data/tools /data/tools
+    bound /data/llmlab-profiles || sudo machinectl bind --mkdir kube1 /data/llmlab-profiles /data/llmlab-profiles
     for e in vllm sglang trtllm; do   # one-time seed of compile caches into kube1's filesystem
       if [ -d "/data/cache/$e" ] && ! sudo test -d "$K1/var/lib/llmlab-cache/$e"; then
         sudo mkdir -p "$K1/var/lib/llmlab-cache" && sudo cp -a "/data/cache/$e" "$K1/var/lib/llmlab-cache/$e"

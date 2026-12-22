@@ -13,7 +13,8 @@ def main(argv: list[str]) -> int:
     if cmd == "up":
         engine, name, port, gpus, model, *extra = args
         env = json.loads(k8s.os.environ.get("LLMLAB_POD_ENV", "{}"))
-        k8s.up(name, engine, model, int(port), int(gpus), extra, env)
+        nsys = k8s.os.environ.get("LLMLAB_NSYS_OUTPUT")  # e.g. "vllm-fp8-chat-c64"
+        k8s.up(name, engine, model, int(port), int(gpus), extra, env, nsys_output=nsys)
     elif cmd == "down":
         k8s.down(args[0])
     elif cmd == "info":

@@ -28,6 +28,8 @@ import yaml
 NAMESPACE = "llmlab"
 NODE = os.environ.get("LLMLAB_NODE", "dev-h100-dual-yixing")
 TAINT_KEY = "llmlab.io/benchmark"
+# Nsight Systems CLI unpacked on the host (/data/tools, bound read-only into kube1)
+NSYS = "/tools/nsys-2026.6.1/opt/nvidia/nsight-systems-cli/2026.6.1/target-linux-x64/nsys"
 NODE_GPUS = int(os.environ.get("LLMLAB_NODE_GPUS", "2"))
 REPO = Path(__file__).resolve().parents[2]
 KUBECONFIG = os.environ.get("KUBECONFIG", str(Path.home() / ".kube" / "osmo-flex-admin"))
@@ -128,8 +130,25 @@ def pod_manifest(
     reserve_gpus: int | None = None,
     cpus_per_gpu: int = 38,
     mem_gi_per_gpu: int = 256,
+    nsys_output: str | None = None,
 ) -> dict[str, Any]:
     argv = [a.replace("{port}", str(port)) for a in engine_argv(engine, model, extra)]
+    if nsys_output:  # Nsight Systems around the engine; capture windows via /start_profile
+        argv = [
+            NSYS,
+            "profile",
+            "--trace=cuda,nvtx,osrt",
+            "--trace-fork-before-exec=true",
+            "--cuda-graph-trace=node",
+            "--capture-range=cudaProfilerApi",
+            "--capture-range-end=repeat",
+            "--force-overwrite=true",
+            "-o",
+            f"/profiles/{nsys_output}",
+            *argv,
+        ]
+        if engine == "vllm":
+            argv += ["--profiler-config.profiler", "cuda"]
     # Reserve the whole node by default (all GPUs), but let the engine use only the first
     # `gpus` of them. This pins single-GPU runs to the same physical GPU0 (the device plugin
     # would otherwise pick either card) and keeps the other GPU idle, as the plan requires.
@@ -151,7 +170,7 @@ def pod_manifest(
         "LLMLAB_GPUS": use,
         **(env or {}),
     }
-    return {
+    m = {
         "apiVersion": "v1",
         "kind": "Pod",
         "metadata": {
@@ -164,7 +183,7 @@ def pod_manifest(
             "hostIPC": True,
             "dnsPolicy": "ClusterFirstWithHostNet",
             "restartPolicy": "Never",
-            "terminationGracePeriodSeconds": 30,
+            "terminationGracePeriodSeconds": 600 if nsys_output else 30,
             "nodeSelector": {"kubernetes.io/hostname": NODE},
             "tolerations": [{"key": TAINT_KEY, "operator": "Exists", "effect": "NoSchedule"}],
             "containers": [
@@ -197,6 +216,21 @@ def pod_manifest(
             ],
         },
     }
+    if nsys_output:
+        c = m["spec"]["containers"][0]
+        c["volumeMounts"] += [
+            {"name": "tools", "mountPath": "/tools", "readOnly": True},
+            {"name": "profiles", "mountPath": "/profiles"},
+        ]
+        c["env"].append({"name": "VLLM_WORKER_MULTIPROC_METHOD", "value": "spawn"})
+        m["spec"]["volumes"] += [
+            {"name": "tools", "hostPath": {"path": "/data/tools", "type": "Directory"}},
+            {
+                "name": "profiles",
+                "hostPath": {"path": "/data/llmlab-profiles", "type": "Directory"},
+            },
+        ]
+    return m
 
 
 def apply_configmap() -> None:
@@ -243,6 +277,7 @@ def up(
     extra: list[str] | None = None,
     env: dict[str, str] | None = None,
     timeout_s: float = 3600,
+    nsys_output: str | None = None,
 ) -> None:
     """(Re)create the engine Pod and block until /v1/models answers on localhost:port."""
     import urllib.request
@@ -253,7 +288,9 @@ def up(
         "apply",
         "-f",
         "-",
-        input=json.dumps(pod_manifest(name, engine, model, port, gpus, extra or [], env)),
+        input=json.dumps(
+            pod_manifest(name, engine, model, port, gpus, extra or [], env, nsys_output=nsys_output)
+        ),
     )
     t0 = time.monotonic()
     while True:
