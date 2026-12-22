@@ -8,3 +8,11 @@ __pycache__/
 .venv/
 .env
 logs/
+
+# measurement intermediates / raw data (archived to /data/llmlab-results, not in git)
+results/*/units/
+results/*/requests.parquet
+results/*/*.tmp
+results/campaigns/
+results/resilience-test__*/
+results/*smoke*/

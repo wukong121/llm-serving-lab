@@ -1,0 +1,32 @@
+{
+  "fingerprint": "90f204633bb3e55f",
+  "total_units": 3,
+  "sessions": [
+    {
+      "session": 0,
+      "started_unix": 1797863770.2010496,
+      "image_id": "docker.io/lmsysorg/sglang@sha256:f832b5c39559c9caa900b22ad37c76fcce66470676855c42052102c537812f1f",
+      "gpu_placement": [
+        "[llmlab] visible gpu: 0, GPU-6a351a15-6a16-7d1b-1afb-96df43685aef, 00000001:00:00.0",
+        "[llmlab] visible gpu: 1, GPU-1aa97de3-35b7-81f3-5127-61833772ed1a, 00000002:00:00.0",
+        "[llmlab] engine uses gpu index: 0",
+        "[llmlab] cpu pinning: numa_node=0 cpus=0-39"
+      ],
+      "quarantined_units": [],
+      "units_done": [
+        "p00_c8_r0",
+        "p00_c8_r1",
+        "p00_c8_r2"
+      ],
+      "status": "ok",
+      "event_loop_lag": {
+        "p50_ms": 0.11377999384421834,
+        "p99_ms": 0.7413741471100366,
+        "max_ms": 134.17770600266522,
+        "n": 59054
+      },
+      "ended_unix": 1797864370.4570644
+    }
+  ],
+  "complete": true
+}

@@ -1,0 +1,60 @@
+{
+  "fingerprint": "4009e2114c465d9e",
+  "total_units": 15,
+  "sessions": [
+    {
+      "session": 0,
+      "started_unix": 1797869208.8683033,
+      "image_id": "nvcr.io/nvidia/tensorrt-llm/release@sha256:bb9a0c29b6b5f52e142c324eb2f4e2f114fc7573dc1c6d4d1495e4ebc6afdfbf",
+      "gpu_placement": [
+        "[llmlab] visible gpu: 0, GPU-6a351a15-6a16-7d1b-1afb-96df43685aef, 00000001:00:00.0",
+        "[llmlab] visible gpu: 1, GPU-1aa97de3-35b7-81f3-5127-61833772ed1a, 00000002:00:00.0",
+        "[llmlab] engine uses gpu index: 0",
+        "[llmlab] cpu pinning: numa_node=0 cpus=0-39"
+      ],
+      "quarantined_units": [],
+      "units_done": [
+        "p00_c1_r0",
+        "p00_c1_r1",
+        "p00_c1_r2",
+        "p01_c4_r0",
+        "p01_c4_r1",
+        "p01_c4_r2",
+        "p02_c16_r0",
+        "p02_c16_r1",
+        "p02_c16_r2"
+      ],
+      "status": "interrupted",
+      "ended_unix": 1797871774.5850837
+    },
+    {
+      "session": 1,
+      "started_unix": 1797904152.4700341,
+      "image_id": "nvcr.io/nvidia/tensorrt-llm/release@sha256:bb9a0c29b6b5f52e142c324eb2f4e2f114fc7573dc1c6d4d1495e4ebc6afdfbf",
+      "gpu_placement": [
+        "[llmlab] visible gpu: 0, GPU-f0f250cc-cbc7-8658-52cb-2aaba834e289, 00000001:00:00.0",
+        "[llmlab] visible gpu: 1, GPU-ffc2cda7-4362-8346-6ecc-ef11eb6e7bf3, 00000002:00:00.0",
+        "[llmlab] engine uses gpu index: 0",
+        "[llmlab] cpu pinning: numa_node=0 cpus=0-39"
+      ],
+      "quarantined_units": [],
+      "units_done": [
+        "p03_c32_r0",
+        "p03_c32_r1",
+        "p03_c32_r2",
+        "p04_c64_r0",
+        "p04_c64_r1",
+        "p04_c64_r2"
+      ],
+      "status": "ok",
+      "event_loop_lag": {
+        "p50_ms": 0.11551200008398134,
+        "p99_ms": 1.1649774800275732,
+        "max_ms": 121.92939399982606,
+        "n": 147239
+      },
+      "ended_unix": 1797905655.7592852
+    }
+  ],
+  "complete": true
+}

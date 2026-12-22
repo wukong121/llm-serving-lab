@@ -4,7 +4,11 @@ Reproducible LLM serving benchmarks on Azure `Standard_NC80adis_H100_v5` (2 × H
 which engine and precision, single GPU vs TP=2, and whether prefill/decode disaggregation pays off
 for agentic workloads, under explicit latency SLOs.
 
-> Status: environment and benchmark client (M0–M1) done; engine comparisons not yet measured.
+> Status (2026-12-22): M0–M2 done. Engines run as Kubernetes Pods on an AKS flex GPU node
+> (`env/k8s.md`). M2 results — vLLM / SGLang / TensorRT-LLM and vLLM attention backends on
+> Qwen3-32B-FP8, 1 × H100 NVL — are in [`docs/m2_findings_zh.md`](docs/m2_findings_zh.md).
+
+![M2 throughput](docs/figures/m2_throughput.png)
 
 ## Layout
 
@@ -17,7 +21,8 @@ for agentic workloads, under explicit latency SLOs.
 | `env/` | Hardware baseline, setup log, model revision lock |
 | `campaigns/` | Experiment matrices (server configs × benchmarks), resumable |
 | `scripts/campaign.sh` | Run a campaign detached in tmux (start / stop / attach / status) |
-| `results/<run_id>/` | Raw per-request Parquet, `manifest.json`, `summary.csv` (never overwritten) |
+| `results/<run_id>/` | `manifest.json`, `state.json`, `summary.csv` per run (in git). Raw per-request Parquet and per-unit files are **not** in git; they are archived to `/data/llmlab-results` |
+| `analysis/` | Report scripts; `analysis/m2/points.csv` = per-load-point statistics |
 
 ## Measurement rules
 
@@ -53,13 +58,18 @@ scripts/campaign.sh stop   campaigns/smoke-vllm8b.yaml   # finish current unit, 
 # after a VM stop/start: run `start` again — it continues where it left off
 ```
 
+Unattended and reboot-safe: `scripts/campaign-service.sh start <campaign>` installs a systemd unit
+that resumes the campaign after power loss / VM stop (proven during M2: 9 h outage, resumed at
+201/258 units with no loss or duplicates).
+
 ## Quick start
 
 ```bash
 source env/env.sh && uv sync
 ./env/download_models.sh Qwen/Qwen3-8B
-serve/vllm.sh llmlab-vllm-8b 0 8000 Qwen/Qwen3-8B --enable-prompt-tokens-details
+scripts/k8s-window.sh start
+serve/k8s.sh vllm llmlab-vllm 8000 1 Qwen/Qwen3-8B --enable-prompt-tokens-details
 uv run llmlab run --workload workloads/chat-short.yaml --model Qwen/Qwen3-8B \
-  --concurrency 1,16,64 --tag vllm-8b --container llmlab-vllm-8b
+  --concurrency 1,16,64 --tag vllm-8b --container pod/llmlab-vllm
 uv run pytest
 ```

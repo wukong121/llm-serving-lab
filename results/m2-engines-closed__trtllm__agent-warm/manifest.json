@@ -1,0 +1,156 @@
+{
+  "created_utc": "2026-12-22T02:14:19.815689+00:00",
+  "host": "dev-h100-dual-yixing",
+  "git": {
+    "commit": "bfc8e621e113dbe7d26c81bc990510ebd9d8aced",
+    "dirty": false
+  },
+  "gpu": {
+    "gpus": [
+      [
+        "0",
+        "NVIDIA H100 NVL",
+        "GPU-f0f250cc-cbc7-8658-52cb-2aaba834e289",
+        "620.70.10",
+        "91007 MiB",
+        "95830 MiB",
+        "400.00 W",
+        "1785 MHz",
+        "1785 MHz",
+        "Enabled"
+      ],
+      [
+        "1",
+        "NVIDIA H100 NVL",
+        "GPU-ffc2cda7-4362-8346-6ecc-ef11eb6e7bf3",
+        "620.70.10",
+        "0 MiB",
+        "95830 MiB",
+        "400.00 W",
+        "345 MHz",
+        "1785 MHz",
+        "Enabled"
+      ]
+    ],
+    "compute_apps": [
+      [
+        "GPU-f0f250cc-cbc7-8658-52cb-2aaba834e289",
+        "13222",
+        "/usr/bin/python3",
+        "586 MiB"
+      ],
+      [
+        "GPU-f0f250cc-cbc7-8658-52cb-2aaba834e289",
+        "15667",
+        "/usr/bin/python3",
+        "90406 MiB"
+      ]
+    ]
+  },
+  "run_id": "m2-engines-closed__trtllm__agent-warm",
+  "fingerprint": "6b6f18fe36e5a8d8",
+  "config": {
+    "run_id": "m2-engines-closed__trtllm__agent-warm",
+    "out_dir": "results",
+    "endpoint": {
+      "base_url": "http://localhost:8000",
+      "model": "Qwen/Qwen3-32B-FP8",
+      "timeout_s": 600.0,
+      "ignore_eos": true,
+      "disable_thinking": true,
+      "seed": 0,
+      "extra_body": null
+    },
+    "tokenizer": "Qwen/Qwen3-32B-FP8",
+    "tokenizer_revision": "aa55da1ecc13d006e8b8e4f54579b1ea8c3db2df",
+    "workload_path": "workloads/agent-multiturn.yaml",
+    "mode": "closed",
+    "concurrency": [
+      4,
+      8,
+      16,
+      32
+    ],
+    "qps": [],
+    "rounds": 3,
+    "requests_per_round": null,
+    "min_requests": 64,
+    "waves": 8,
+    "sessions_per_round": null,
+    "warmup": null,
+    "seed": 0,
+    "reset_cache_url": null,
+    "container": "pod/llmlab-trtllm",
+    "slo": {
+      "ttft_ms": 2000.0,
+      "tpot_ms": 50.0
+    }
+  },
+  "workload": {
+    "kind": "agent",
+    "name": "agent-multiturn",
+    "shared_prefix_tokens": 6000,
+    "num_prefixes": 1,
+    "turns": 6,
+    "user_turn_tokens": 300,
+    "output_tokens": 200,
+    "think_time_s": 0.0
+  },
+  "server_models": {
+    "object": "list",
+    "data": [
+      {
+        "id": "Qwen/Qwen3-32B-FP8",
+        "object": "model",
+        "created": 1797905659,
+        "owned_by": "tensorrt_llm"
+      }
+    ]
+  },
+  "container": {
+    "kind": "k8s-pod",
+    "name": "llmlab-trtllm",
+    "namespace": "llmlab",
+    "node": "dev-h100-dual-yixing",
+    "image": "nvcr.io/nvidia/tensorrt-llm/release@sha256:bb9a0c29b6b5f52e142c324eb2f4e2f114fc7573dc1c6d4d1495e4ebc6afdfbf",
+    "image_id": "nvcr.io/nvidia/tensorrt-llm/release@sha256:bb9a0c29b6b5f52e142c324eb2f4e2f114fc7573dc1c6d4d1495e4ebc6afdfbf",
+    "command": [
+      "/bin/sh",
+      "/llmlab/entry.sh",
+      "trtllm-serve",
+      "Qwen/Qwen3-32B-FP8",
+      "--revision",
+      "aa55da1ecc13d006e8b8e4f54579b1ea8c3db2df",
+      "--served_model_name",
+      "Qwen/Qwen3-32B-FP8",
+      "--host",
+      "0.0.0.0",
+      "--port",
+      "8000",
+      "--no-telemetry",
+      "--max_seq_len",
+      "16384",
+      "--enable_chunked_prefill"
+    ],
+    "resources": {
+      "limits": {
+        "cpu": "76",
+        "memory": "512Gi",
+        "nvidia.com/gpu": "2"
+      },
+      "requests": {
+        "cpu": "76",
+        "memory": "512Gi",
+        "nvidia.com/gpu": "2"
+      }
+    },
+    "qos": "Guaranteed",
+    "placement": [
+      "[llmlab] visible gpu: 0, GPU-f0f250cc-cbc7-8658-52cb-2aaba834e289, 00000001:00:00.0",
+      "[llmlab] visible gpu: 1, GPU-ffc2cda7-4362-8346-6ecc-ef11eb6e7bf3, 00000002:00:00.0",
+      "[llmlab] engine uses gpu index: 0",
+      "[llmlab] cpu pinning: numa_node=0 cpus=0-39"
+    ]
+  },
+  "run_start_unix": 1797905656.648013
+}

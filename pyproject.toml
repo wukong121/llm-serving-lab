@@ -22,6 +22,9 @@ dependencies = [
 llmlab = "llmlab.cli:app"
 
 [dependency-groups]
+analysis = [
+    "matplotlib>=3.11.2",
+]
 dev = [
     "pytest>=8.3",
     "pytest-asyncio>=0.25",
@@ -41,6 +44,9 @@ target-version = "py312"
 [tool.ruff.lint]
 select = ["E", "F", "I", "B", "UP", "SIM", "RUF"]
 ignore = ["RUF001", "RUF002", "RUF003"]
+
+[tool.ruff.lint.per-file-ignores]
+"analysis/*" = ["E501"]  # markdown table strings
 
 [tool.pytest.ini_options]
 asyncio_mode = "auto"

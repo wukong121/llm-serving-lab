@@ -1,0 +1,32 @@
+{
+  "fingerprint": "49bf98752505a8bb",
+  "total_units": 3,
+  "sessions": [
+    {
+      "session": 0,
+      "started_unix": 1797906815.8520286,
+      "image_id": "nvcr.io/nvidia/tensorrt-llm/release@sha256:bb9a0c29b6b5f52e142c324eb2f4e2f114fc7573dc1c6d4d1495e4ebc6afdfbf",
+      "gpu_placement": [
+        "[llmlab] visible gpu: 0, GPU-f0f250cc-cbc7-8658-52cb-2aaba834e289, 00000001:00:00.0",
+        "[llmlab] visible gpu: 1, GPU-ffc2cda7-4362-8346-6ecc-ef11eb6e7bf3, 00000002:00:00.0",
+        "[llmlab] engine uses gpu index: 0",
+        "[llmlab] cpu pinning: numa_node=0 cpus=0-39"
+      ],
+      "quarantined_units": [],
+      "units_done": [
+        "p00_c8_r0",
+        "p00_c8_r1",
+        "p00_c8_r2"
+      ],
+      "status": "ok",
+      "event_loop_lag": {
+        "p50_ms": 0.11400950005736356,
+        "p99_ms": 0.8946851100699849,
+        "max_ms": 79.63800699984859,
+        "n": 34848
+      },
+      "ended_unix": 1797907172.0179052
+    }
+  ],
+  "complete": true
+}

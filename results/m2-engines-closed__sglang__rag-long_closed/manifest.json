@@ -1,0 +1,154 @@
+{
+  "created_utc": "2026-12-21T12:23:38.844045+00:00",
+  "host": "dev-h100-dual-yixing",
+  "git": {
+    "commit": "7c948e96ad923c2ea38304824d684e23a593d880",
+    "dirty": true
+  },
+  "gpu": {
+    "gpus": [
+      [
+        "0",
+        "NVIDIA H100 NVL",
+        "GPU-6a351a15-6a16-7d1b-1afb-96df43685aef",
+        "620.70.10",
+        "85314 MiB",
+        "95830 MiB",
+        "400.00 W",
+        "1785 MHz",
+        "1785 MHz",
+        "Enabled"
+      ],
+      [
+        "1",
+        "NVIDIA H100 NVL",
+        "GPU-1aa97de3-35b7-81f3-5127-61833772ed1a",
+        "620.70.10",
+        "0 MiB",
+        "95830 MiB",
+        "400.00 W",
+        "345 MHz",
+        "1785 MHz",
+        "Enabled"
+      ]
+    ],
+    "compute_apps": [
+      [
+        "GPU-6a351a15-6a16-7d1b-1afb-96df43685aef",
+        "153835",
+        "sglang::scheduler",
+        "85304 MiB"
+      ]
+    ]
+  },
+  "run_id": "m2-engines-closed__sglang__rag-long_closed",
+  "fingerprint": "350271cb7eef7bc8",
+  "config": {
+    "run_id": "m2-engines-closed__sglang__rag-long_closed",
+    "out_dir": "results",
+    "endpoint": {
+      "base_url": "http://localhost:8000",
+      "model": "Qwen/Qwen3-32B-FP8",
+      "timeout_s": 600.0,
+      "ignore_eos": true,
+      "disable_thinking": true,
+      "seed": 0,
+      "extra_body": null
+    },
+    "tokenizer": "Qwen/Qwen3-32B-FP8",
+    "tokenizer_revision": "aa55da1ecc13d006e8b8e4f54579b1ea8c3db2df",
+    "workload_path": "workloads/rag-long.yaml",
+    "mode": "closed",
+    "concurrency": [
+      1,
+      4,
+      8,
+      16,
+      32
+    ],
+    "qps": [],
+    "rounds": 3,
+    "requests_per_round": null,
+    "min_requests": 32,
+    "waves": 8,
+    "sessions_per_round": null,
+    "warmup": null,
+    "seed": 0,
+    "reset_cache_url": null,
+    "container": "pod/llmlab-sglang",
+    "slo": {
+      "ttft_ms": 2000.0,
+      "tpot_ms": 50.0
+    }
+  },
+  "workload": {
+    "kind": "fixed",
+    "name": "rag-long",
+    "input_tokens": 8192,
+    "output_tokens": 256,
+    "input_jitter": 0.0
+  },
+  "server_models": {
+    "object": "list",
+    "data": [
+      {
+        "id": "Qwen/Qwen3-32B-FP8",
+        "object": "model",
+        "created": 1797855818,
+        "owned_by": "sglang",
+        "root": "Qwen/Qwen3-32B-FP8",
+        "parent": null,
+        "max_model_len": 16384
+      }
+    ]
+  },
+  "container": {
+    "kind": "k8s-pod",
+    "name": "llmlab-sglang",
+    "namespace": "llmlab",
+    "node": "dev-h100-dual-yixing",
+    "image": "lmsysorg/sglang@sha256:f832b5c39559c9caa900b22ad37c76fcce66470676855c42052102c537812f1f",
+    "image_id": "docker.io/lmsysorg/sglang@sha256:f832b5c39559c9caa900b22ad37c76fcce66470676855c42052102c537812f1f",
+    "command": [
+      "/bin/sh",
+      "/llmlab/entry.sh",
+      "python3",
+      "-m",
+      "sglang.launch_server",
+      "--model-path",
+      "Qwen/Qwen3-32B-FP8",
+      "--revision",
+      "aa55da1ecc13d006e8b8e4f54579b1ea8c3db2df",
+      "--served-model-name",
+      "Qwen/Qwen3-32B-FP8",
+      "--host",
+      "0.0.0.0",
+      "--port",
+      "8000",
+      "--enable-cache-report",
+      "--enable-metrics",
+      "--context-length",
+      "16384"
+    ],
+    "resources": {
+      "limits": {
+        "cpu": "76",
+        "memory": "512Gi",
+        "nvidia.com/gpu": "2"
+      },
+      "requests": {
+        "cpu": "76",
+        "memory": "512Gi",
+        "nvidia.com/gpu": "2"
+      }
+    },
+    "qos": "Guaranteed",
+    "placement": [
+      "[llmlab] visible gpu: 0, GPU-6a351a15-6a16-7d1b-1afb-96df43685aef, 00000001:00:00.0",
+      "[llmlab] visible gpu: 1, GPU-1aa97de3-35b7-81f3-5127-61833772ed1a, 00000002:00:00.0",
+      "[llmlab] engine uses gpu index: 0",
+      "[llmlab] cpu pinning: numa_node=0 cpus=0-39"
+    ]
+  },
+  "run_start_unix": 1797855815.1745028
+}

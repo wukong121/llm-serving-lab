@@ -1,0 +1,169 @@
+{
+  "created_utc": "2026-12-21T09:13:01.358348+00:00",
+  "host": "dev-h100-dual-yixing",
+  "git": {
+    "commit": "7c948e96ad923c2ea38304824d684e23a593d880",
+    "dirty": true
+  },
+  "gpu": {
+    "gpus": [
+      [
+        "0",
+        "NVIDIA H100 NVL",
+        "GPU-6a351a15-6a16-7d1b-1afb-96df43685aef",
+        "620.70.10",
+        "94419 MiB",
+        "95830 MiB",
+        "400.00 W",
+        "1785 MHz",
+        "1785 MHz",
+        "Enabled"
+      ],
+      [
+        "1",
+        "NVIDIA H100 NVL",
+        "GPU-1aa97de3-35b7-81f3-5127-61833772ed1a",
+        "620.70.10",
+        "0 MiB",
+        "95830 MiB",
+        "400.00 W",
+        "345 MHz",
+        "1785 MHz",
+        "Enabled"
+      ]
+    ],
+    "compute_apps": [
+      [
+        "GPU-6a351a15-6a16-7d1b-1afb-96df43685aef",
+        "121582",
+        "VLLM::EngineCore",
+        "94410 MiB"
+      ]
+    ]
+  },
+  "run_id": "m2-engines-closed__vllm-fa__gen-long_closed",
+  "fingerprint": "69e1c046e4f1198e",
+  "config": {
+    "run_id": "m2-engines-closed__vllm-fa__gen-long_closed",
+    "out_dir": "results",
+    "endpoint": {
+      "base_url": "http://localhost:8000",
+      "model": "Qwen/Qwen3-32B-FP8",
+      "timeout_s": 600.0,
+      "ignore_eos": true,
+      "disable_thinking": true,
+      "seed": 0,
+      "extra_body": null
+    },
+    "tokenizer": "Qwen/Qwen3-32B-FP8",
+    "tokenizer_revision": "aa55da1ecc13d006e8b8e4f54579b1ea8c3db2df",
+    "workload_path": "workloads/gen-long.yaml",
+    "mode": "closed",
+    "concurrency": [
+      1,
+      4,
+      16,
+      32,
+      64
+    ],
+    "qps": [],
+    "rounds": 3,
+    "requests_per_round": null,
+    "min_requests": 16,
+    "waves": 4,
+    "sessions_per_round": null,
+    "warmup": null,
+    "seed": 0,
+    "reset_cache_url": null,
+    "container": "pod/llmlab-vllm",
+    "slo": {
+      "ttft_ms": 2000.0,
+      "tpot_ms": 50.0
+    }
+  },
+  "workload": {
+    "kind": "fixed",
+    "name": "gen-long",
+    "input_tokens": 512,
+    "output_tokens": 2048,
+    "input_jitter": 0.0
+  },
+  "server_models": {
+    "object": "list",
+    "data": [
+      {
+        "id": "Qwen/Qwen3-32B-FP8",
+        "object": "model",
+        "created": 1797844381,
+        "owned_by": "vllm",
+        "root": "Qwen/Qwen3-32B-FP8",
+        "parent": null,
+        "max_model_len": 16384,
+        "permission": [
+          {
+            "id": "modelperm-a0093dfa17dbc381",
+            "object": "model_permission",
+            "created": 1797844381,
+            "allow_create_engine": false,
+            "allow_sampling": true,
+            "allow_logprobs": true,
+            "allow_search_indices": false,
+            "allow_view": true,
+            "allow_fine_tuning": false,
+            "organization": "*",
+            "group": null,
+            "is_blocking": false
+          }
+        ]
+      }
+    ]
+  },
+  "container": {
+    "kind": "k8s-pod",
+    "name": "llmlab-vllm",
+    "namespace": "llmlab",
+    "node": "dev-h100-dual-yixing",
+    "image": "vllm/vllm-openai@sha256:20fdb089454afbb324efa4110a2c025ff7b27cc1a086e07aa580b18df8ad1ce1",
+    "image_id": "docker.io/vllm/vllm-openai@sha256:20fdb089454afbb324efa4110a2c025ff7b27cc1a086e07aa580b18df8ad1ce1",
+    "command": [
+      "/bin/sh",
+      "/llmlab/entry.sh",
+      "vllm",
+      "serve",
+      "Qwen/Qwen3-32B-FP8",
+      "--revision",
+      "aa55da1ecc13d006e8b8e4f54579b1ea8c3db2df",
+      "--served-model-name",
+      "Qwen/Qwen3-32B-FP8",
+      "--host",
+      "0.0.0.0",
+      "--port",
+      "8000",
+      "--max-model-len",
+      "16384",
+      "--enable-prompt-tokens-details",
+      "--attention-backend",
+      "FLASH_ATTN"
+    ],
+    "resources": {
+      "limits": {
+        "cpu": "76",
+        "memory": "512Gi",
+        "nvidia.com/gpu": "2"
+      },
+      "requests": {
+        "cpu": "76",
+        "memory": "512Gi",
+        "nvidia.com/gpu": "2"
+      }
+    },
+    "qos": "Guaranteed",
+    "placement": [
+      "[llmlab] visible gpu: 0, GPU-6a351a15-6a16-7d1b-1afb-96df43685aef, 00000001:00:00.0",
+      "[llmlab] visible gpu: 1, GPU-1aa97de3-35b7-81f3-5127-61833772ed1a, 00000002:00:00.0",
+      "[llmlab] engine uses gpu index: 0",
+      "[llmlab] cpu pinning: numa_node=0 cpus=0-39"
+    ]
+  },
+  "run_start_unix": 1797844377.8879535
+}
