@@ -36,6 +36,17 @@ def create_app() -> FastAPI:
     async def models():
         return {"object": "list", "data": [{"id": "mock", "object": "model"}]}
 
+    @app.get("/metrics")
+    async def metrics():
+        from fastapi.responses import PlainTextResponse
+
+        return PlainTextResponse(
+            "# HELP vllm:num_requests_running x\n"
+            'vllm:num_requests_running{model_name="mock"} 3.0\n'
+            'vllm:e2e_request_latency_seconds_bucket{le="1.0"} 5.0\n'
+            'DCGM_FI_PROF_DRAM_ACTIVE{gpu="0",UUID="GPU-x",modelName="H100"} 0.42\n'
+        )
+
     @app.post("/v1/chat/completions")
     async def chat(req: Request):
         body = await req.json()

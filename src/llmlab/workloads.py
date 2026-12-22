@@ -51,14 +51,27 @@ class AgentSpec(BaseModel):
     think_time_s: float = 0.0  # pause between turns inside a session
 
 
-WorkloadSpec = Annotated[FixedSpec | MixedSpec | AgentSpec, Field(discriminator="kind")]
+class QualitySpec(BaseModel):
+    """Answer-quality check (see llmlab.quality); runs as a single unit in a campaign."""
+
+    kind: Literal["quality"] = "quality"
+    name: str
+    dataset: str  # parquet path; may contain ${HF_HOME}
+    n: int | None = None  # first n questions (None = all)
+    concurrency: int = 32
+    max_tokens: int = 1024
+
+
+WorkloadSpec = Annotated[
+    FixedSpec | MixedSpec | AgentSpec | QualitySpec, Field(discriminator="kind")
+]
 
 
 class WorkloadFile(BaseModel):
     workload: WorkloadSpec
 
 
-def load_workload(path: str | Path) -> FixedSpec | MixedSpec | AgentSpec:
+def load_workload(path: str | Path) -> FixedSpec | MixedSpec | AgentSpec | QualitySpec:
     return WorkloadFile.model_validate(
         {"workload": yaml.safe_load(Path(path).read_text())}
     ).workload

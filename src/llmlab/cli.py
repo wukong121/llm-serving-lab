@@ -180,7 +180,7 @@ def campaign_run(
 @campaign_app.command("progress")
 def campaign_progress(file: Path) -> None:
     """Machine-readable progress: `<done_units> <total_units> <complete:0|1>`."""
-    from llmlab.campaign import bench_state
+    from llmlab.campaign import bench_state, bench_units
 
     c = Campaign.load(file)
     done = total = 0
@@ -188,9 +188,8 @@ def campaign_progress(file: Path) -> None:
     for job in c.jobs:
         for b in job.benchmarks:
             st = bench_state(c, job, b)
-            cfg = c.run_config(job, b)
             done += st["done_units"]
-            total += len(cfg.points()) * cfg.rounds
+            total += bench_units(c, job, b)
             complete &= bool(st["complete"])
     print(done, total, int(complete))
 

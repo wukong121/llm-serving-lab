@@ -1,0 +1,39 @@
+# M3 / 1C: precision on vLLM (best goodput in M2), 1 × H100 NVL (GPU0), Kubernetes Pods.
+#   vllm-fp8      FP8 weights, BF16 KV cache   (re-measured here so all three share one GPU)
+#   vllm-fp8-kv8  FP8 weights, FP8 KV cache    (--kv-cache-dtype fp8, no calibrated scales)
+#   vllm-bf16     BF16 weights, BF16 KV cache  (≈61 GB weights → ≈ half the KV capacity)
+# Each config: GSM8K quality guard first, then the closed-loop sweeps. 1 Hz DCGM + engine
+# telemetry is collected automatically for pod servers (input for the 1D bottleneck analysis).
+name: m3-precision
+defaults:
+  rounds: 3
+
+x-benchmarks:
+  quality: &quality {id: gsm8k, workload: workloads/gsm8k-quality.yaml}
+  chat: &chat {workload: workloads/chat-short.yaml, concurrency: [1, 4, 16, 32, 64, 128]}
+  rag: &rag {workload: workloads/rag-long.yaml, concurrency: [1, 4, 8, 16, 32], min_requests: 32}
+  gen: &gen {workload: workloads/gen-long.yaml, concurrency: [1, 4, 16, 32, 64], min_requests: 16, waves: 4}
+  agent: &agent {id: agent-warm, workload: workloads/agent-multiturn.yaml, concurrency: [4, 8, 16, 32]}
+
+jobs:
+  - id: vllm-fp8
+    server:
+      launch: [serve/k8s.sh, vllm, llmlab-vllm, "8000", "1", Qwen/Qwen3-32B-FP8, --max-model-len, "16384",
+               --enable-prompt-tokens-details]
+      container: pod/llmlab-vllm
+      model: Qwen/Qwen3-32B-FP8
+    benchmarks: [*quality, *chat, *rag, *gen, *agent]
+  - id: vllm-fp8-kv8
+    server:
+      launch: [serve/k8s.sh, vllm, llmlab-vllm, "8000", "1", Qwen/Qwen3-32B-FP8, --max-model-len, "16384",
+               --enable-prompt-tokens-details, --kv-cache-dtype, fp8]
+      container: pod/llmlab-vllm
+      model: Qwen/Qwen3-32B-FP8
+    benchmarks: [*quality, *chat, *rag, *gen, *agent]
+  - id: vllm-bf16
+    server:
+      launch: [serve/k8s.sh, vllm, llmlab-vllm, "8000", "1", Qwen/Qwen3-32B, --max-model-len, "16384",
+               --enable-prompt-tokens-details]
+      container: pod/llmlab-vllm
+      model: Qwen/Qwen3-32B
+    benchmarks: [*quality, *chat, *rag, *gen, *agent]

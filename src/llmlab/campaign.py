@@ -109,11 +109,23 @@ class Campaign(BaseModel):
                 base_url=job.server.base_url, model=job.server.model, **ep_opts
             ),
             tokenizer=job.server.tokenizer or job.server.model,
+            # pin the tokenizer to the locked model revision unless set explicitly
+            tokenizer_revision=opts.pop("tokenizer_revision", None)
+            or _locked_revision(job.server.tokenizer or job.server.model),
             workload_path=b.workload,
             container=job.server.container,
             slo=SLO(**slo) if slo else SLO(),
             **opts,
         )
+
+
+def _locked_revision(model: str) -> str | None:
+    lock = REPO / "env" / "models.lock.tsv"
+    for line in lock.read_text().splitlines() if lock.exists() else []:
+        parts = line.split("\t")
+        if parts[0] == model:
+            return parts[1]
+    return None
 
 
 def parse_deadline(s: str | None) -> float | None:
@@ -132,8 +144,24 @@ def parse_deadline(s: str | None) -> float | None:
     return datetime.fromisoformat(s).timestamp()
 
 
+def is_quality(b: BenchSpec) -> bool:
+    from llmlab.workloads import QualitySpec, load_workload
+
+    return isinstance(load_workload(b.workload), QualitySpec)
+
+
+def bench_units(c: Campaign, job: Job, b: BenchSpec) -> int:
+    if is_quality(b):
+        return 1
+    cfg = c.run_config(job, b)
+    return len(cfg.points()) * cfg.rounds
+
+
 def bench_state(c: Campaign, job: Job, b: BenchSpec) -> dict:
     out = c.out_dir / c.run_id(job, b)
+    if is_quality(b):
+        done = (out / "quality.json").exists()
+        return {"run_id": out.name, "complete": done, "done_units": int(done), "total_units": 1}
     if not (out / "state.json").exists():
         return {"run_id": out.name, "complete": False, "done_units": 0, "total_units": None}
     return run_status(out)
@@ -146,11 +174,7 @@ def status_table(c: Campaign) -> Table:
     for job in c.jobs:
         for b in job.benchmarks:
             s = bench_state(c, job, b)
-            total = (
-                s["total_units"]
-                if s["total_units"] is not None
-                else len(c.run_config(job, b).points()) * c.run_config(job, b).rounds
-            )
+            total = s["total_units"] if s["total_units"] is not None else bench_units(c, job, b)
             st = "done" if s["complete"] else ("partial" if s["done_units"] else "pending")
             t.add_row(job.id, b.name, f"{s['done_units']}/{total}", str(s.get("sessions", 0)), st)
     return t
@@ -203,6 +227,23 @@ async def _stop_container(name: str) -> None:
         stderr=asyncio.subprocess.DEVNULL,
     )
     await p.wait()
+
+
+async def _run_quality(c: Campaign, job: Job, b: BenchSpec, cfg: RunConfig) -> None:
+    import os
+
+    from llmlab.quality import run_quality
+    from llmlab.workloads import load_workload
+
+    spec = load_workload(b.workload)
+    ds = Path(os.path.expandvars(spec.dataset))
+    res = await run_quality(
+        c.out_dir / cfg.run_id, cfg.endpoint, ds, spec.n, spec.concurrency, spec.max_tokens
+    )
+    console.print(
+        f"[{cfg.run_id}] accuracy {res['accuracy']:.3f} "
+        f"(95% CI {res['ci95'][0]:.3f}-{res['ci95'][1]:.3f}, n={res['n']})"
+    )
 
 
 async def _gpu_exclusive(stop: _Stop, event: Callable[..., None], poll_s: float = 30) -> None:
@@ -264,6 +305,15 @@ async def run_campaign(
                         await _sh(job.server.launch, job.server.env)
                         event(kind="server_up", job=job.id)
                     cfg = c.run_config(job, b)
+                    if job.server.container.startswith("pod/"):  # 1 Hz GPU + engine telemetry
+                        from llmlab import k8s
+
+                        cfg = cfg.model_copy(
+                            update={
+                                "dcgm_metrics_url": await asyncio.to_thread(k8s.dcgm_url),
+                                "engine_metrics": True,
+                            }
+                        )
                     resume = (c.out_dir / cfg.run_id).exists()
                     event(kind="bench_start", run_id=cfg.run_id, resume=resume)
                     try:
@@ -281,9 +331,16 @@ async def run_campaign(
                         guard = None
                         if job.server.container.startswith("pod/"):
                             guard = functools.partial(_gpu_exclusive, stop, event)
-                        await run(
-                            cfg, resume=resume, should_stop=stop, before_round=restart, guard=guard
-                        )
+                        if is_quality(b):
+                            await _run_quality(c, job, b, cfg)
+                        else:
+                            await run(
+                                cfg,
+                                resume=resume,
+                                should_stop=stop,
+                                before_round=restart,
+                                guard=guard,
+                            )
                         event(kind="bench_done", run_id=cfg.run_id)
                     except RunInterrupted as e:
                         event(kind="bench_stopped", run_id=cfg.run_id, detail=str(e))

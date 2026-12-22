@@ -1,0 +1,7 @@
+# Answer-quality guard for precision comparisons: full GSM8K test split (1,319 questions),
+# greedy, thinking disabled. Dataset revision pinned in env/models.lock.tsv.
+kind: quality
+name: gsm8k-quality
+dataset: ${HF_HOME}/hub/datasets--openai--gsm8k/snapshots/740312add88f781978c0658806c59bc2815b9866/main/test-00000-of-00001.parquet
+concurrency: 32
+max_tokens: 1024

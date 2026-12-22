@@ -38,6 +38,7 @@ from llmlab.loadgen import LoopLag, make_session, run_closed, run_open, run_sess
 from llmlab.manifest import build_manifest, container_info
 from llmlab.metrics import SLO, summarize
 from llmlab.prompts import Tokenizer
+from llmlab.telemetry import Telemetry
 from llmlab.workloads import AgentSpec, load_workload, make_requests, make_sessions
 
 console = Console()
@@ -64,12 +65,19 @@ class RunConfig(BaseModel):
     reset_cache_url: str | None = None  # POSTed before every round (e.g. /reset_prefix_cache)
     container: str | None = None  # docker container name of the server, for the manifest
     slo: SLO = SLO()
+    # telemetry (does not change what is measured → excluded from the fingerprint)
+    dcgm_metrics_url: str | None = None  # e.g. http://<dcgm-exporter>:9400/metrics
+    engine_metrics: bool = False  # scrape <base_url>/metrics at 1 Hz
 
     model_config = {"arbitrary_types_allowed": True}
 
     def fingerprint(self) -> str:
         """Hash of everything that determines *what* is measured (not where it is written)."""
-        d = json.loads(self.model_dump_json(exclude={"out_dir", "container", "slo"}))
+        d = json.loads(
+            self.model_dump_json(
+                exclude={"out_dir", "container", "slo", "dcgm_metrics_url", "engine_metrics"}
+            )
+        )
         d["workload"] = load_workload(self.workload_path).model_dump()
         return hashlib.sha256(json.dumps(d, sort_keys=True).encode()).hexdigest()[:16]
 
@@ -271,6 +279,17 @@ async def run(
     _atomic_write_json(state, out / "state.json")
 
     stopped = False
+    tele = Telemetry(
+        cfg.dcgm_metrics_url, ep.base_url.rstrip("/") + "/metrics" if cfg.engine_metrics else None
+    )
+    tele_dir = out / "telemetry"
+
+    def flush_telemetry(name: str) -> None:
+        tdf = tele.drain()
+        if tdf is not None:
+            tele_dir.mkdir(exist_ok=True)
+            _atomic_write_parquet(tdf, tele_dir / f"{name}.parquet")
+
     try:
         async with make_session(max(cfg.concurrency or [1])) as http:
             models = await _wait_ready(http, ep.base_url)
@@ -287,6 +306,7 @@ async def run(
             name = "manifest.json" if session_no == 0 else f"manifest_session{session_no}.json"
             _atomic_write_json(manifest, out / name)
             lag.start()
+            tele.start()
 
             for pi, (conc, qps) in enumerate(points):
                 todo = [r for r in range(cfg.rounds) if unit_key(pi, conc, qps, r) not in done]
@@ -371,6 +391,7 @@ async def run(
                     )
                     fname = f"{key}_s{session_no}" if rnd < 0 else key
                     _atomic_write_parquet(df, units_dir / f"{fname}.parquet")
+                    flush_telemetry(f"{fname}_s{session_no}" if rnd >= 0 else fname)
                     if rnd >= 0:
                         session["units_done"].append(key)
                         _atomic_write_json(state, out / "state.json")
@@ -379,6 +400,8 @@ async def run(
                 if stopped:
                     break
             session["event_loop_lag"] = await lag.stop()
+            await tele.stop()
+            session["telemetry_scrape_errors"] = tele.errors
     except (asyncio.CancelledError, KeyboardInterrupt):
         session["status"] = "interrupted"
         raise
@@ -407,6 +430,11 @@ def _finalize(out: Path, slo: SLO) -> None:
     )
     _atomic_write_parquet(df, out / "requests.parquet")
     summarize(df, slo).write_csv(out / "summary.csv")
+    tparts = sorted((out / "telemetry").glob("*.parquet"))
+    if tparts:
+        _atomic_write_parquet(
+            pl.concat([pl.read_parquet(p) for p in tparts]), out / "telemetry.parquet"
+        )
     state = json.loads((out / "state.json").read_text())
     lags = {s["session"]: s.get("event_loop_lag") for s in state["sessions"]}
     (out / "client_health.json").write_text(json.dumps({"event_loop_lag": lags}, indent=2))

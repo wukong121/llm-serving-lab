@@ -319,3 +319,21 @@ def node_tainted() -> bool:
 def ensure_namespace() -> None:
     ns = {"apiVersion": "v1", "kind": "Namespace", "metadata": {"name": NAMESPACE}}
     kubectl("apply", "-f", "-", input=yaml.safe_dump(ns))
+
+
+def dcgm_url() -> str | None:
+    """metrics URL of the GPU Operator dcgm-exporter Pod on the benchmark node (IP changes)."""
+    ip = kubectl(
+        "-n",
+        "gpu-operator",
+        "get",
+        "pods",
+        "-l",
+        "app=nvidia-dcgm-exporter",
+        "--field-selector",
+        f"spec.nodeName={NODE}",
+        "-o",
+        "jsonpath={.items[0].status.podIP}",
+        check=False,
+    ).strip()
+    return f"http://{ip}:9400/metrics" if ip else None
