@@ -1,0 +1,23 @@
+# grafana/grafana 10.5.15 (Grafana 12.3) on the AKS system pool, with the image renderer for
+# screenshots. Dashboards come from k8s/observe/dashboards/*.json (ConfigMap llmlab-dashboards).
+nodeSelector: {kubernetes.azure.com/agentpool: systempool}
+persistence: {enabled: false}
+datasources:
+  datasources.yaml:
+    apiVersion: 1
+    datasources:
+      - {name: Prometheus, uid: prom, type: prometheus, isDefault: true,
+         url: 'http://llmlab-prometheus-server.llmlab-observe.svc', jsonData: {timeInterval: 5s}}
+dashboardProviders:
+  dashboardproviders.yaml:
+    apiVersion: 1
+    providers:
+      - {name: llmlab, folder: llm-serving-lab, type: file, options: {path: /var/lib/grafana/dashboards/llmlab}}
+dashboardsConfigMaps: {llmlab: llmlab-dashboards}
+imageRenderer:
+  enabled: true
+  nodeSelector: {kubernetes.azure.com/agentpool: systempool}
+grafana.ini:
+  server: {root_url: 'http://localhost:3000'}
+  rendering: {concurrent_render_request_limit: 4}
+  analytics: {reporting_enabled: false, check_for_updates: false}

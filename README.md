@@ -4,11 +4,13 @@ Reproducible LLM serving benchmarks on Azure `Standard_NC80adis_H100_v5` (2 × H
 which engine and precision, single GPU vs TP=2, and whether prefill/decode disaggregation pays off
 for agentic workloads, under explicit latency SLOs.
 
-> Status (2026-12-23): M0–M3 done. Engines run as Kubernetes Pods on an AKS flex GPU node
+> Status (2026-12-23): M0–M4 done. Engines run as Kubernetes Pods on an AKS flex GPU node
 > (`env/k8s.md`). Results:
 > - M2 — vLLM / SGLang / TensorRT-LLM and attention backends: [`docs/m2_findings_zh.md`](docs/m2_findings_zh.md)
 > - M3 — FP8 vs BF16 vs FP8 KV cache, roofline, DCGM and Nsight Systems bottleneck analysis:
 >   [`docs/m3_findings_zh.md`](docs/m3_findings_zh.md)
+> - M4 — Helm chart for the selected config, Prometheus/Grafana "LLM serving + GPU" dashboard:
+>   [`docs/m4_findings_zh.md`](docs/m4_findings_zh.md), [`k8s/`](k8s/)
 
 ![M2 throughput](docs/figures/m2_throughput.png)
 
@@ -19,7 +21,8 @@ for agentic workloads, under explicit latency SLOs.
 | `src/llmlab/` | Async streaming benchmark client, load generators, metrics |
 | `workloads/` | Workload definitions (`chat-short`, `rag-long`, `gen-long`, `mixed-long-short`, `agent-multiturn`) |
 | `serve/` | Engine launch scripts (pinned images, model revisions, NUMA-local CPU pinning) |
-| `observe/` | dcgm-exporter + Prometheus + Grafana (docker compose) |
+| `observe/` | dcgm-exporter config for the GPU Operator (`observe/k8s/`); legacy docker-compose stack |
+| `k8s/` | Helm chart for the inference service, Prometheus/Grafana values, dashboard generator |
 | `env/` | Hardware baseline, setup log, model revision lock |
 | `campaigns/` | Experiment matrices (server configs × benchmarks), resumable |
 | `scripts/campaign.sh` | Run a campaign detached in tmux (start / stop / attach / status) |

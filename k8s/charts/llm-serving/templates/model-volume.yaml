@@ -1,0 +1,29 @@
+{{- if not .Values.modelVolume.existingClaim }}
+apiVersion: v1
+kind: PersistentVolume
+metadata:
+  name: {{ include "llm-serving.name" . }}-models
+  labels: {{- include "llm-serving.labels" . | nindent 4 }}
+spec:
+  capacity: {storage: {{ .Values.modelVolume.size }}}
+  accessModes: [ReadOnlyMany]
+  persistentVolumeReclaimPolicy: Retain
+  storageClassName: llmlab-local-models
+  hostPath: {path: {{ .Values.modelVolume.hostPath }}, type: Directory}
+  nodeAffinity:
+    required:
+      nodeSelectorTerms:
+        - matchExpressions:
+            - {key: kubernetes.io/hostname, operator: In, values: [{{ .Values.modelVolume.node }}]}
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: {{ include "llm-serving.name" . }}-models
+  labels: {{- include "llm-serving.labels" . | nindent 4 }}
+spec:
+  accessModes: [ReadOnlyMany]
+  storageClassName: llmlab-local-models
+  volumeName: {{ include "llm-serving.name" . }}-models
+  resources: {requests: {storage: {{ .Values.modelVolume.size }}}}
+{{- end }}

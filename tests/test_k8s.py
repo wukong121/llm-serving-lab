@@ -47,3 +47,13 @@ def test_nsys_profile_pod():
     assert m["spec"]["terminationGracePeriodSeconds"] == 600
     plain = k8s.pod_manifest("p", "vllm", "Qwen/Qwen3-8B", 8000, 1, [])
     assert k8s.NSYS not in plain["spec"]["containers"][0]["command"]
+
+
+def test_pod_is_discoverable_by_prometheus():
+    m = k8s.pod_manifest("p", "vllm", "Qwen/Qwen3-8B", 8001, 1, [])
+    ann = m["metadata"]["annotations"]
+    assert ann == {
+        "prometheus.io/scrape": "true",
+        "prometheus.io/port": "8001",
+        "prometheus.io/path": "/metrics",
+    }

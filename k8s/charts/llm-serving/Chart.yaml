@@ -1,0 +1,6 @@
+apiVersion: v2
+name: llm-serving
+description: OpenAI-compatible LLM inference service (vLLM by default) on a GPU node, with probes, model volume and Prometheus scraping
+type: application
+version: 0.1.0
+appVersion: "vllm-0.34.0"

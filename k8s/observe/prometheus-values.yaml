@@ -1,0 +1,51 @@
+# prometheus-community/prometheus 31.3.1 — standalone server (no operator: the Azure ML extension
+# already runs a Prometheus Operator in namespace azureml; a second one would fight over the CRDs).
+# Runs on the AKS system pool; scrapes only the GPU exporter and llmlab engine pods.
+alertmanager: {enabled: false}
+kube-state-metrics: {enabled: false}
+prometheus-node-exporter: {enabled: false}
+prometheus-pushgateway: {enabled: false}
+configmapReload: {prometheus: {enabled: true}}
+server:
+  nodeSelector: {kubernetes.azure.com/agentpool: systempool}
+  retention: 30d
+  global: {scrape_interval: 5s, scrape_timeout: 4s, evaluation_interval: 15s}
+  persistentVolume: {enabled: true, size: 20Gi, storageClass: managed-csi}
+  resources:
+    requests: {cpu: 500m, memory: 1Gi}
+    limits: {memory: 4Gi}
+# Chart 31.x defines default jobs as the map `scrapeConfigs` (key = job name, `enabled` flag).
+# Disable the cluster-wide defaults (they would also scrape the DCGM exporter a second time) and
+# add only the GPU exporter and the llmlab engine pods.
+scrapeConfigs:
+  kubernetes-api-servers: {enabled: false}
+  kubernetes-nodes: {enabled: false}
+  kubernetes-nodes-cadvisor: {enabled: false}
+  kubernetes-service-endpoints: {enabled: false}
+  kubernetes-service-endpoints-slow: {enabled: false}
+  prometheus-pushgateway: {enabled: false}
+  kubernetes-services: {enabled: false}
+  kubernetes-pods: {enabled: false}
+  kubernetes-pods-slow: {enabled: false}
+  dcgm:
+    enabled: true
+    scrape_interval: 5s
+    kubernetes_sd_configs: [{role: pod, namespaces: {names: [gpu-operator]}}]
+    relabel_configs:
+      - {source_labels: [__meta_kubernetes_pod_label_app], regex: nvidia-dcgm-exporter, action: keep}
+      - {source_labels: [__meta_kubernetes_pod_ip], target_label: __address__, replacement: '$1:9400'}
+      - {source_labels: [__meta_kubernetes_pod_node_name], target_label: node}
+  llm-engines:
+    enabled: true
+    scrape_interval: 5s
+    kubernetes_sd_configs: [{role: pod, namespaces: {names: [llmlab]}}]
+    relabel_configs:
+      - {source_labels: [__meta_kubernetes_pod_annotation_prometheus_io_scrape], regex: 'true', action: keep}
+      - {source_labels: [__meta_kubernetes_pod_phase], regex: Running, action: keep}
+      - source_labels: [__meta_kubernetes_pod_ip, __meta_kubernetes_pod_annotation_prometheus_io_port]
+        regex: '(.+);(\d+)'
+        target_label: __address__
+        replacement: '$1:$2'
+      - {source_labels: [__meta_kubernetes_pod_annotation_prometheus_io_path], regex: '(.+)', target_label: __metrics_path__}
+      - {source_labels: [__meta_kubernetes_pod_name], target_label: pod}
+      - {source_labels: [__meta_kubernetes_pod_label_llmlab_engine], target_label: engine}

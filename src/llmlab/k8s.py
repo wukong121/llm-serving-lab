@@ -177,6 +177,12 @@ def pod_manifest(
             "name": name,
             "namespace": NAMESPACE,
             "labels": {"app.kubernetes.io/part-of": "llmlab", "llmlab/engine": engine},
+            # discovered by the llmlab-observe Prometheus (k8s/observe/prometheus-values.yaml)
+            "annotations": {
+                "prometheus.io/scrape": "true",
+                "prometheus.io/port": str(port),
+                "prometheus.io/path": "/metrics",
+            },
         },
         "spec": {
             "hostNetwork": True,

@@ -1,0 +1,32 @@
+# Default: the configuration selected in M2/M3 — vLLM v0.34.0, Qwen3-32B-FP8, 1 × H100 NVL.
+image:
+  repository: vllm/vllm-openai
+  digest: sha256:20fdb089454afbb324efa4110a2c025ff7b27cc1a086e07aa580b18df8ad1ce1  # v0.34.0
+model:
+  name: Qwen/Qwen3-32B-FP8
+  revision: aa55da1ecc13d006e8b8e4f54579b1ea8c3db2df
+  maxModelLen: 16384
+extraArgs: [--enable-prompt-tokens-details, --enable-mfu-metrics]  # MFU: vLLM-estimated FLOPs / bytes counters
+env: {}
+replicas: 1
+gpus: 1
+resources:  # requests == limits → Guaranteed QoS
+  cpu: "38"
+  memory: 256Gi
+port: 8000
+service: {type: ClusterIP, port: 8000}
+# Model weights: read-only local PersistentVolume on the GPU node (hostPath). For more than one
+# node use a shared volume instead (Azure Files / Blob CSI) via modelVolume.existingClaim.
+modelVolume:
+  existingClaim: ""
+  hostPath: /data/hf
+  size: 200Gi
+  node: dev-h100-dual-yixing
+nodeSelector: {osmo.flex/pool: flexgpu}
+tolerations:
+  - {key: llmlab.io/benchmark, operator: Exists, effect: NoSchedule}
+probes:
+  startupTimeoutSeconds: 1200   # cold weight load + CUDA graph capture
+  periodSeconds: 10
+shmSize: 16Gi
+metrics: {scrape: true, path: /metrics}
