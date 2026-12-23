@@ -4,9 +4,11 @@ Reproducible LLM serving benchmarks on Azure `Standard_NC80adis_H100_v5` (2 × H
 which engine and precision, single GPU vs TP=2, and whether prefill/decode disaggregation pays off
 for agentic workloads, under explicit latency SLOs.
 
-> Status (2026-12-22): M0–M2 done. Engines run as Kubernetes Pods on an AKS flex GPU node
-> (`env/k8s.md`). M2 results — vLLM / SGLang / TensorRT-LLM and vLLM attention backends on
-> Qwen3-32B-FP8, 1 × H100 NVL — are in [`docs/m2_findings_zh.md`](docs/m2_findings_zh.md).
+> Status (2026-12-23): M0–M3 done. Engines run as Kubernetes Pods on an AKS flex GPU node
+> (`env/k8s.md`). Results:
+> - M2 — vLLM / SGLang / TensorRT-LLM and attention backends: [`docs/m2_findings_zh.md`](docs/m2_findings_zh.md)
+> - M3 — FP8 vs BF16 vs FP8 KV cache, roofline, DCGM and Nsight Systems bottleneck analysis:
+>   [`docs/m3_findings_zh.md`](docs/m3_findings_zh.md)
 
 ![M2 throughput](docs/figures/m2_throughput.png)
 

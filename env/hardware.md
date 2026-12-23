@@ -41,3 +41,9 @@ Raw dumps: `nvidia-smi -q`, `nvidia-smi topo -m`, `nvidia-smi nvlink -s` can be 
   `GPU-ffc2cda7-4362-8346-6ecc-ef11eb6e7bf3`. M2 resumed automatically at 201/258 units. Units 1–201 ran
   on `GPU-6a351a15…`, the remaining 57 (trtllm gen-long c32/c64, trtllm agent-warm/cold, all nocache jobs)
   on `GPU-f0f250cc…`; no load point mixes hardware. A cross-hardware calibration is planned after M2.
+- **2026-12-22/23 (during M3):** abrupt power-off (session status `crashed`); back on new GPUs: GPU0
+  `GPU-4bd0de4c-5a1c-f160-2160-77fb6174b4ae`, GPU1 `GPU-f7a6f42a-6cb3-d51e-2405-43c190d1b69c`. M3 resumed at
+  169/183. Units on `GPU-4bd0de4c…`: vllm-bf16 agent-warm (all) and gen-long c=64 rounds 1–2 (round 0 on
+  `GPU-f0f250cc…`). That split point gives a free GPU-to-GPU comparison: same config, c=64, the new GPU is
+  ≈2.3 % slower (1,347 → 1,317 tok/s; TPOT 37.4 → 38.4 ms) while round-to-round noise on one GPU is 0.1–0.3 %.
+  1D Nsight profiles were taken on `GPU-4bd0de4c…`.

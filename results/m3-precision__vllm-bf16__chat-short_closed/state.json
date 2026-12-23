@@ -1,0 +1,48 @@
+{
+  "fingerprint": "f296b019db7c1520",
+  "total_units": 18,
+  "sessions": [
+    {
+      "session": 0,
+      "started_unix": 1797940647.7833755,
+      "image_id": "docker.io/vllm/vllm-openai@sha256:20fdb089454afbb324efa4110a2c025ff7b27cc1a086e07aa580b18df8ad1ce1",
+      "gpu_placement": [
+        "[llmlab] visible gpu: 0, GPU-f0f250cc-cbc7-8658-52cb-2aaba834e289, 00000001:00:00.0",
+        "[llmlab] visible gpu: 1, GPU-ffc2cda7-4362-8346-6ecc-ef11eb6e7bf3, 00000002:00:00.0",
+        "[llmlab] engine uses gpu index: 0",
+        "[llmlab] cpu pinning: numa_node=0 cpus=0-39"
+      ],
+      "quarantined_units": [],
+      "units_done": [
+        "p00_c1_r0",
+        "p00_c1_r1",
+        "p00_c1_r2",
+        "p01_c4_r0",
+        "p01_c4_r1",
+        "p01_c4_r2",
+        "p02_c16_r0",
+        "p02_c16_r1",
+        "p02_c16_r2",
+        "p03_c32_r0",
+        "p03_c32_r1",
+        "p03_c32_r2",
+        "p04_c64_r0",
+        "p04_c64_r1",
+        "p04_c64_r2",
+        "p05_c128_r0",
+        "p05_c128_r1",
+        "p05_c128_r2"
+      ],
+      "status": "ok",
+      "event_loop_lag": {
+        "p50_ms": 0.11380099953385049,
+        "p99_ms": 1.1899901594733817,
+        "max_ms": 117.75082999723963,
+        "n": 238577
+      },
+      "telemetry_scrape_errors": 0,
+      "ended_unix": 1797943075.9692621
+    }
+  ],
+  "complete": true
+}

@@ -68,9 +68,15 @@ async def drive(tok: Tokenizer, wl: str, conc: int, n: int, seed: int) -> None:
     print(f"  measured {ok}/{len(recs)} ok", flush=True)
 
 
+def _report(name: str) -> Path | None:
+    """nsys with --capture-range-end=repeat names reports <name>.<n>.nsys-rep."""
+    reps = sorted(PROFILES.glob(f"{name}.nsys-rep")) + sorted(PROFILES.glob(f"{name}.*.nsys-rep"))
+    return reps[0] if reps else None
+
+
 def stats(rep: Path) -> None:
-    for report in ("cuda_gpu_kern_sum", "cuda_api_sum", "cuda_gpu_mem_time_sum"):
-        subprocess.run(
+    for report in ("cuda_gpu_kern_sum", "cuda_api_sum"):
+        r = subprocess.run(
             [
                 HOST_NSYS,
                 "stats",
@@ -85,15 +91,18 @@ def stats(rep: Path) -> None:
             ],
             check=False,
             capture_output=True,
+            text=True,
         )
+        if r.returncode != 0:  # do not fail silently (seen once; manual re-run worked)
+            print(f"  nsys stats {report} failed rc={r.returncode}: {r.stderr[-500:]}", flush=True)
 
 
 def main() -> None:
     os.environ.setdefault("HF_HUB_OFFLINE", "1")
     tok = Tokenizer(MODEL, k8s.model_revision(MODEL))
     for i, (name, wl, conc, n) in enumerate(SCENARIOS):
-        rep = PROFILES / f"{name}.nsys-rep"
-        if rep.exists():
+        rep = _report(name)
+        if rep is not None:
             print(f"{name}: exists, skipped")
             continue
         print(f"{name}: starting nsys-wrapped engine", flush=True)
